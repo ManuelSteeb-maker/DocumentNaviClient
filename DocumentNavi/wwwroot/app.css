@@ -830,12 +830,6 @@ h1:focus {
     --lily-header-bg: rgba(246, 245, 249, 0.94);
 }
 
-:root:has(.lily-layout) {
-    --mud-palette-primary: #6d28d9;
-    --mud-palette-primary-hover: #5b21b6;
-    --mud-palette-primary-text: #ffffff;
-}
-
 :root:has(.lily-layout.lily-dark) {
     color-scheme: dark;
     --lily-primary: #b590ff;
@@ -847,22 +841,6 @@ h1:focus {
     --lily-surface: #18181b;
     --lily-border: #38363e;
     --lily-header-bg: rgba(12, 12, 14, 0.94);
-    --mud-palette-primary: #b590ff;
-    --mud-palette-primary-hover: #9870eb;
-    --mud-palette-primary-text: #1c1030;
-    --mud-palette-background: #0c0c0e;
-    --mud-palette-background-gray: #222126;
-    --mud-palette-surface: #18181b;
-    --mud-palette-text-primary: #f7f6f9;
-    --mud-palette-text-secondary: #bebbc6;
-    --mud-palette-action-default: #bebbc6;
-    --mud-palette-action-disabled: #77747e;
-    --mud-palette-divider: #38363e;
-    --mud-palette-lines-default: #38363e;
-    --mud-palette-drawer-background: #18181b;
-    --mud-palette-drawer-text: #f7f6f9;
-    --mud-palette-appbar-background: #18181b;
-    --mud-palette-appbar-text: #f7f6f9;
 }
 
 html, body {
@@ -933,6 +911,7 @@ html, body {
 }
 .lily-theme-btn:hover { color: var(--lily-primary); border-color: var(--lily-primary); }
 .lily-theme-btn:disabled { opacity: 0.5; cursor: wait; }
+.lily-theme-warning { margin: 1rem clamp(1rem, 3vw, 2rem) 0; }
 .lily-nav-link:focus-visible, .lily-logo:focus-visible, .lily-lang-btn:focus-visible,
 .lily-theme-btn:focus-visible, .lily-home-card:focus-visible {
     outline: 3px solid var(--lily-primary-light);

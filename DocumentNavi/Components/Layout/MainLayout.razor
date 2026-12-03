@@ -5,10 +5,11 @@
 @inject Razor.Services.CurrentUserService CurrentUser
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
+@inject ILogger<MainLayout> Logger
 @inject DocumentNavi.Services.Documents.DocumentReviewQueueState ReviewQueue
 @implements IDisposable
 
-<AppBootstrap TenantId="DocumentNavi"> @* todo: check tenant handling *@
+<AppBootstrap TenantId="DocumentNavi" Theme="@theme" @bind-IsDarkMode="isDarkTheme"> @* todo: check tenant handling *@
 	<div class="lily-layout @(isDarkTheme ? "lily-dark" : "lily-light")">
 		<header class="lily-header">
 			<div class="lily-header-inner">
@@ -23,13 +24,18 @@
 						<button type="button" class="lily-lang-btn @(Lang.CurrentLanguage == "de-DE" ? "active" : "")" @onclick='() => ChangeLanguage("de-DE")'>DE</button>
 						<button type="button" class="lily-lang-btn @(Lang.CurrentLanguage == "zh-CN" ? "active" : "")" @onclick='() => ChangeLanguage("zh-CN")'>中文</button>
 					</div>
-					<button type="button" class="lily-theme-btn" disabled="@(!themeLoaded)" @onclick="ToggleThemeAsync"
+					<button type="button" class="lily-theme-btn" disabled="@(!themeLoaded || themeSaving)" @onclick="ToggleThemeAsync"
 							aria-label="@Lang.T(isDarkTheme ? "Layout.Theme.SwitchToLight" : "Layout.Theme.SwitchToDark")">
 						<MudIcon Icon="@(isDarkTheme ? Icons.Material.Filled.LightMode : Icons.Material.Filled.DarkMode)" />
 					</button>
 				</nav>
 			</div>
 		</header>
+
+		@if (themeStorageUnavailable)
+		{
+			<MudAlert Severity="Severity.Warning" Class="lily-theme-warning">@Lang.T("Layout.Theme.StorageUnavailable")</MudAlert>
+		}
 
 		<main class="lily-main">
 			@Body
@@ -38,20 +44,72 @@
 </AppBootstrap>
 
 @code {
+	private const string ThemeStorageKey = "documentNavi.theme";
 	private readonly CancellationTokenSource lifetime = new();
+	private readonly MudTheme theme = new()
+	{
+		PaletteLight = new PaletteLight
+		{
+			Primary = "#6d28d9",
+			PrimaryContrastText = "#ffffff",
+			Background = "#f6f5f9",
+			BackgroundGray = "#ece9f4",
+			Surface = "#ffffff",
+			TextPrimary = "#1d1b25",
+			TextSecondary = "#605c6b",
+			DrawerBackground = "#ffffff",
+			DrawerText = "#1d1b25",
+			AppbarBackground = "#f6f5f9",
+			AppbarText = "#1d1b25",
+			Divider = "#dedbe6",
+			LinesDefault = "#dedbe6"
+		},
+		PaletteDark = new PaletteDark
+		{
+			Primary = "#b590ff",
+			PrimaryContrastText = "#1c1030",
+			Background = "#0c0c0e",
+			BackgroundGray = "#222126",
+			Surface = "#18181b",
+			TextPrimary = "#f7f6f9",
+			TextSecondary = "#bebbc6",
+			ActionDefault = "#bebbc6",
+			ActionDisabled = "#77747e",
+			DrawerBackground = "#18181b",
+			DrawerText = "#f7f6f9",
+			AppbarBackground = "#18181b",
+			AppbarText = "#f7f6f9",
+			Divider = "#38363e",
+			LinesDefault = "#38363e"
+		},
+		LayoutProperties = new LayoutProperties { DefaultBorderRadius = "12px" },
+		Typography = new Typography { Default = new DefaultTypography { FontFamily = ["Inter", "sans-serif"] } }
+	};
 	private bool disposed;
 	private int refreshVersion;
 	private bool isDarkTheme;
 	private bool themeLoaded;
+	private bool themeSaving;
+	private bool themeStorageUnavailable;
 
 	/// <inheritdoc />
 	protected override async Task OnAfterRenderAsync(bool firstRender)
 	{
 		if (firstRender)
 		{
-			var savedTheme = await JS.InvokeAsync<string?>("localStorage.getItem", "documentNavi.theme");
-			if (disposed) return;
-			isDarkTheme = savedTheme == "dark";
+			try
+			{
+				var savedTheme = await JS.InvokeAsync<string?>("localStorage.getItem", ThemeStorageKey);
+				if (disposed) return;
+				isDarkTheme = savedTheme == "dark";
+			}
+			catch (JSException ex)
+			{
+				Logger.LogWarning(ex, "Could not restore the theme preference from browser storage.");
+				if (disposed) return;
+				themeStorageUnavailable = true;
+			}
+
 			themeLoaded = true;
 			StateHasChanged();
 		}
@@ -59,9 +117,23 @@
 
 	private async Task ToggleThemeAsync()
 	{
-		var nextIsDark = !isDarkTheme;
-		await JS.InvokeVoidAsync("localStorage.setItem", "documentNavi.theme", nextIsDark ? "dark" : "light");
-		isDarkTheme = nextIsDark;
+		if (themeSaving) return;
+		isDarkTheme = !isDarkTheme;
+		themeSaving = true;
+		try
+		{
+			await JS.InvokeVoidAsync("localStorage.setItem", ThemeStorageKey, isDarkTheme ? "dark" : "light");
+			themeStorageUnavailable = false;
+		}
+		catch (JSException ex)
+		{
+			Logger.LogWarning(ex, "Could not save the theme preference to browser storage.");
+			themeStorageUnavailable = true;
+		}
+		finally
+		{
+			themeSaving = false;
+		}
 	}
 
 	/// <inheritdoc />
