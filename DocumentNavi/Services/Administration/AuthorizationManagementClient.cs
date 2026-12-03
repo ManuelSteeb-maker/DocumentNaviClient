@@ -165,6 +165,7 @@ public interface IAuthorizationManagementClient
 /// </summary>
 public sealed class AuthorizationManagementClient(ICqrsDataProvider cqrsDataProvider) : IAuthorizationManagementClient
 {
+    private const string Test = "api/Test";
     private const int MinSearchQueryLength = 2;
     private const int MaxPageSize = 100;
 
