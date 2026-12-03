@@ -1,0 +1,99 @@
+<Project>
+
+	<Import Project="buildstate.props" Condition="Exists('buildstate.props')" />
+
+	<PropertyGroup>
+		<!-- Base version for all projects -->
+		<VersionPrefix>2</VersionPrefix>
+
+		<!-- Dev Version -->
+		<PackageVersion Condition="'$(IsCiBuild)' != 'true'">$(VersionPrefix).0.0-dev.$(SolutionBuildNumber)</PackageVersion>
+
+		<!-- Detect CI -->
+		<IsCiBuild Condition="'$(CI)' == 'true' or '$(GITHUB_ACTIONS)' == 'true'">true</IsCiBuild>
+		<IsCiBuild Condition="'$(IsCiBuild)' == ''">false</IsCiBuild>
+
+		<!-- CI build number -->
+		<CiBuildNumber Condition="'$(GITHUB_RUN_NUMBER)' != ''">$(GITHUB_RUN_NUMBER)</CiBuildNumber>
+		<CiBuildNumber Condition="'$(CiBuildNumber)' == ''">$([System.DateTime]::UtcNow.ToString("yyyyMMddHHmm"))</CiBuildNumber>
+
+		<!-- CI version -->
+		<PackageVersion Condition="'$(IsCiBuild)' == 'true'">$(VersionPrefix).$(CiBuildNumber)</PackageVersion>
+		<Version        Condition="'$(IsCiBuild)' == 'true'">$(PackageVersion)</Version>
+
+		<!-- Local dev version -->
+		<PackageVersion Condition="'$(IsCiBuild)' != 'true'">$(PackageVersion)</PackageVersion>
+		<Version        Condition="'$(IsCiBuild)' != 'true'">$(PackageVersion)</Version>
+
+		<!-- Local feed -->
+		<PushPackageToLocalSource Condition="'$(PushPackageToLocalSource)' == ''">true</PushPackageToLocalSource>
+		<PackagePublishLocalSource Condition="'$(PackagePublishLocalSource)' == ''">local</PackagePublishLocalSource>
+
+		<!-- Auto-pack in Visual Studio -->
+		<GeneratePackageOnBuild Condition="'$(GeneratePackageOnBuild)' == '' and '$(IsCiBuild)' != 'true' and '$(IsPackable)' == 'true' and '$(BuildingInsideVisualStudio)' == 'true'">true</GeneratePackageOnBuild>
+
+		<!-- CSS Isolation for RCL -->
+		<ScopedCssEnabled>true</ScopedCssEnabled>
+
+		<!-- Static Web Assets -->
+		<StaticWebAssetsEnabled>true</StaticWebAssetsEnabled>
+		
+		<PackageReadmeFile>README.md</PackageReadmeFile>
+	</PropertyGroup>
+
+	<Target Name="GetVersion">
+		<Message Text="$(PackageVersion)" Importance="high" />
+	</Target>
+	
+	<ItemGroup Condition="'$(IsPackable)' == 'true'">
+		<None Include="$(MSBuildThisFileDirectory)README.md"
+			  Pack="true"
+			  PackagePath="" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<!-- Immer neueste 1.x Build-Tools ziehen -->
+		<PackageReference Include="Shared.Build.Tools" Version="2.*">
+			<PrivateAssets>all</PrivateAssets>
+			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+		</PackageReference>
+	</ItemGroup>
+
+	<!-- Local dev push (unchanged) -->
+	<Target Name="PublishLocalDevPackage"
+			AfterTargets="Pack"
+			Condition="'$(IsCiBuild)' != 'true' and '$(BuildingInsideVisualStudio)' == 'true' and '$(PushPackageToLocalSource)' == 'true' and '$(PackagePublishLocalSource)' != '' and '$(IsPackable)' == 'true'">
+		<Exec Command="dotnet nuget push &quot;$(PackageOutputPath)$(PackageId).$(PackageVersion).nupkg&quot; --source &quot;$(PackagePublishLocalSource)&quot; --skip-duplicate"
+			  WorkingDirectory="$(MSBuildProjectDirectory)"
+			  StdOutEncoding="utf-8" />
+	</Target>
+
+	<PropertyGroup Condition="'$(IsCiBuild)' != 'true'">
+
+		<GenerateDocumentationFile>true</GenerateDocumentationFile>
+		<ContinuousIntegrationBuild>false</ContinuousIntegrationBuild>
+		<!-- Klassische Debug-PDBs -->
+		<DebugType>portable</DebugType>
+		<DebugSymbols>true</DebugSymbols>
+
+		<!-- Externe PDB-Dateien erzeugen -->
+		<IncludeSymbols>true</IncludeSymbols>
+		<SymbolPackageFormat>snupkg</SymbolPackageFormat>
+
+		<!-- Keine eingebetteten Quellen -->
+		<EmbedAllSources>false</EmbedAllSources>
+
+		<!-- Keine deterministischen Builds -->
+		<Deterministic>false</Deterministic>
+
+		<!-- Klassisches ZIP-Format -->
+		<PackageCompressionLevel>Normal</PackageCompressionLevel>
+
+		<!-- Sicherstellen, dass PDBs im Paket landen -->
+		<AllowedOutputExtensionsInPackageBuildOutputFolder>
+			.pdb;.dll;.xml
+		</AllowedOutputExtensionsInPackageBuildOutputFolder>
+
+	</PropertyGroup>
+
+</Project>

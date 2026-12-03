@@ -1,0 +1,84 @@
+name: PR Validation
+
+on:
+  pull_request:
+    branches:
+      - develop
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - ready_for_review
+      - labeled
+      - unlabeled
+
+env:
+  CI: true
+
+permissions:
+  contents: write
+  pull-requests: write
+  checks: write
+
+concurrency:
+  group: pr-develop-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  require-semver-label:
+    name: Require semver label on develop PR
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Check PR labels
+        shell: bash
+        run: |
+          LABELS=$(jq -r '.pull_request.labels[].name' "$GITHUB_EVENT_PATH" | paste -sd ',' -)
+
+          echo "DEBUG: LABELS='$LABELS'"
+          echo "DEBUG: GITHUB_EVENT_PATH content:"
+          jq '.pull_request.labels' "$GITHUB_EVENT_PATH"
+
+          FEATURE_LABEL=0
+          PATCH_LABEL=0
+
+          [[ "$LABELS" == *"semver:feature"* ]] && FEATURE_LABEL=1
+          [[ "$LABELS" == *"semver:patch"* ]] && PATCH_LABEL=1
+
+          echo "DEBUG: FEATURE_LABEL=$FEATURE_LABEL, PATCH_LABEL=$PATCH_LABEL, SUM=$((FEATURE_LABEL + PATCH_LABEL))"
+
+          if [ $((FEATURE_LABEL + PATCH_LABEL)) -ne 1 ]; then
+            echo "::error::Develop pull requests must have exactly one semver label: 'semver:feature' (MINOR) or 'semver:patch' (PATCH)."
+            exit 1
+          fi
+
+  validate:
+    needs: require-semver-label
+    uses: ./.github/workflows/reusable-validation.yml
+    with:
+      job-name: PR Validation - develop
+      test-results-artifact-name: test-results-pr-develop
+      coverage-artifact-name: coverage-report-pr-develop
+      test-reporter-name: .NET Tests - PR develop
+      use-prerelease-packages: true
+    secrets: inherit
+
+  enable-auto-merge:
+    name: Enable auto-merge into develop
+    needs: validate
+    if: ${{ !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Enable GitHub auto-merge and branch deletion
+        shell: bash
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::The GH_MERGE_TOKEN secret is not configured. A PAT is required so the merge triggers develop-pre-release.yml."
+            exit 1
+          fi
+
+          gh pr merge "$PR_URL" --auto --merge
+        env:
+          GH_TOKEN: ${{ secrets.GH_MERGE_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}

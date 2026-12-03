@@ -1,0 +1,160 @@
+name: Nightly Sync develop to master
+
+on:
+  schedule:
+    # 23:00 Europe/Berlin is 21:00 UTC during CEST (UTC+2) and 22:00 UTC
+    # during CET (UTC+1). Both entries are registered; at runtime only the
+    # entry that matches the current Berlin UTC offset proceeds, so the sync
+    # runs exactly once per day even when GitHub delays scheduled runs.
+    - cron: '0 21 * * 1'
+    - cron: '0 22 * * 1'
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: nightly-develop-to-master
+  cancel-in-progress: false
+
+env:
+  CI: true
+
+jobs:
+  create-nightly-pr:
+    name: Create nightly sync PR
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Check 23:00 Europe/Berlin schedule entry
+        id: schedule-window
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          TRIGGER_SCHEDULE: ${{ github.event.schedule }}
+        run: |
+          if [ "$EVENT_NAME" != "schedule" ]; then
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            echo "Manual run; skipping the schedule window check."
+            exit 0
+          fi
+
+          BERLIN_OFFSET=$(TZ=Europe/Berlin date +%z)
+          case "$BERLIN_OFFSET" in
+            +0200) EXPECTED_SCHEDULE='0 21 * * 1' ;;
+            +0100) EXPECTED_SCHEDULE='0 22 * * 1' ;;
+            *)
+              echo "::error::Unexpected Europe/Berlin UTC offset '$BERLIN_OFFSET'."
+              exit 1
+              ;;
+          esac
+
+          if [ "$TRIGGER_SCHEDULE" != "$EXPECTED_SCHEDULE" ]; then
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping schedule '$TRIGGER_SCHEDULE'; with Berlin offset" \
+              "$BERLIN_OFFSET the 23:00 Europe/Berlin entry is '$EXPECTED_SCHEDULE'."
+            exit 0
+          fi
+
+          echo "should_run=true" >> "$GITHUB_OUTPUT"
+          echo "Running schedule '$TRIGGER_SCHEDULE' (23:00 Europe/Berlin," \
+            "offset $BERLIN_OFFSET); started at $(TZ=Europe/Berlin date +%H:%M)."
+
+      - name: Checkout repository
+        if: steps.schedule-window.outputs.should_run == 'true'
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Check whether develop has new commits
+        if: steps.schedule-window.outputs.should_run == 'true'
+        id: sync-check
+        shell: bash
+        run: |
+          git fetch origin develop master --prune
+          COMMITS_AHEAD=$(git rev-list origin/master..origin/develop --count)
+          echo "commits_ahead=$COMMITS_AHEAD" >> "$GITHUB_OUTPUT"
+          echo "develop_sha=$(git rev-parse origin/develop)" >> "$GITHUB_OUTPUT"
+
+          if [ "$COMMITS_AHEAD" -eq 0 ]; then
+            echo "No new commits on develop compared with master."
+            exit 0
+          fi
+
+      - name: Check develop pre-release result
+        if: steps.schedule-window.outputs.should_run == 'true' && steps.sync-check.outputs.commits_ahead != '0'
+        id: pre-release-check
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEVELOP_SHA: ${{ steps.sync-check.outputs.develop_sha }}
+        run: |
+          PRE_RELEASE_RUN=$(gh run list \
+            --workflow develop-pre-release.yml \
+            --branch develop \
+            --event push \
+            --commit "$DEVELOP_SHA" \
+            --limit 1 \
+            --json conclusion,databaseId,number \
+            --jq '.[0] // {}')
+          CONCLUSION=$(jq -r '.conclusion // empty' <<< "$PRE_RELEASE_RUN")
+
+          if [ "$CONCLUSION" != "success" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Develop Pre-Release for $DEVELOP_SHA has not completed successfully (result: '${CONCLUSION:-none}'); skipping the nightly sync PR."
+            exit 0
+          fi
+
+          RUN_ID=$(jq -r '.databaseId' <<< "$PRE_RELEASE_RUN")
+          RUN_NUMBER=$(jq -r '.number' <<< "$PRE_RELEASE_RUN")
+          git fetch --force --tags origin
+          PRE_RELEASE_TAG=$(git tag --points-at "$DEVELOP_SHA" --sort=-version:refname |
+            { grep -E "^v[0-9]+\.[0-9]+\.[0-9]+-pre\.[0-9]{8}\.$RUN_NUMBER$" || true; } | head -n 1)
+          if [ -z "$PRE_RELEASE_TAG" ]; then
+            echo "::error::No pre-release tag for successful run $RUN_ID on $DEVELOP_SHA."
+            exit 1
+          fi
+
+          echo "promotion_tag=$PRE_RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "promotion_run=$RUN_ID" >> "$GITHUB_OUTPUT"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+          echo "Develop Pre-Release succeeded for $DEVELOP_SHA."
+
+      - name: Create or update nightly pull request
+        if: steps.schedule-window.outputs.should_run == 'true' && steps.sync-check.outputs.commits_ahead != '0' && steps.pre-release-check.outputs.ready == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GH_MERGE_TOKEN }}
+          DEVELOP_SHA: ${{ steps.sync-check.outputs.develop_sha }}
+          PROMOTION_TAG: ${{ steps.pre-release-check.outputs.promotion_tag }}
+          PROMOTION_RUN: ${{ steps.pre-release-check.outputs.promotion_run }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::The GH_MERGE_TOKEN secret is not configured. A PAT is required so the sync PR triggers pr-master.yml."
+            exit 1
+          fi
+
+          CURRENT_DEVELOP_SHA=$(git ls-remote origin refs/heads/develop | cut -f1)
+          if [ "$CURRENT_DEVELOP_SHA" != "$DEVELOP_SHA" ]; then
+            echo "::error::Develop moved after pre-release validation; retry the nightly sync."
+            exit 1
+          fi
+
+          PR_BODY="Automated nightly PR from develop to master after successful develop validation and pre-release publishing.
+
+          <!-- nightly-promotion: tag=$PROMOTION_TAG sha=$DEVELOP_SHA run=$PROMOTION_RUN -->"
+          PR_NUMBER=$(gh pr list --base master --head develop --state open --json number --jq '.[0].number // empty')
+
+          if [ -z "$PR_NUMBER" ]; then
+            gh pr create \
+              --base master \
+              --head develop \
+              --title "Nightly Sync: develop to master" \
+              --body "$PR_BODY"
+          else
+              gh pr edit "$PR_NUMBER" \
+                --title "Nightly Sync: develop to master" \
+                --body "$PR_BODY"
+            fi

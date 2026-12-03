@@ -1,0 +1,117 @@
+@page "/about"
+@using Microsoft.AspNetCore.Authorization
+@attribute [Menu("Nav.About", Order = 50)]
+@attribute [AllowAnonymous]
+@using Razor.Components.Common
+@inherits Base
+
+<PageTitle>@LanguageService.T("About.Title")</PageTitle>
+
+<section class="lily-section">
+    <h1>@LanguageService.T("About.Heading")</h1>
+    <div class="lily-about-grid">
+        <div class="lily-about-image">
+            <div class="lily-placeholder-photo">🌸</div>
+        </div>
+        <div class="lily-about-text">
+            <h2>@LanguageService.T("About.Lily.Title")</h2>
+            <p>@LanguageService.T("About.Lily.P1")</p>
+            <p>@LanguageService.T("About.Lily.P2")</p>
+            <p><strong>@LanguageService.T("About.Lily.Philosophy")</strong> @LanguageService.T("About.Lily.P3")</p>
+        </div>
+    </div>
+</section>
+
+<!-- Gallery: dynamically load images from server API or fallback to configured paths -->
+<section class="lily-section lily-gallery-section">
+    <h2>@LanguageService.T("About.Gallery.Title")</h2>
+    <p class="lily-section-intro">@LanguageService.T("About.Gallery.Subtitle")</p>
+    <div class="lily-gallery">
+        @if (galleryImages == null || galleryImages.Count == 0)
+        {
+            <div class="lily-gallery-empty">@LanguageService.T("About.Gallery.Empty")</div>
+        }
+        else
+        {
+            @foreach (var src in galleryImages)
+            {
+                <figure class="lily-gallery-item" @onclick="() => OpenLightbox(src)">
+                    <img src="@src" alt="LilySalon" loading="lazy" decoding="async" />
+                </figure>
+            }
+        }
+    </div>
+</section>
+
+@if (lightboxImage is not null)
+{
+    <div class="lily-lightbox" @onclick="CloseLightbox">
+        <button class="lily-lightbox-close" @onclick="CloseLightbox" @onclick:stopPropagation="true">✕</button>
+        <img src="@lightboxImage" alt="LilySalon" @onclick:stopPropagation="true" />
+    </div>
+}
+
+<section class="lily-section lily-section-alt">
+    <h2>@LanguageService.T("About.Salon.Title")</h2>
+    <div class="lily-salon-info">
+        <div class="lily-card">
+            <div class="lily-card-body">
+                <h3>@LanguageService.T("About.Atmosphere.Title")</h3>
+                <p>@LanguageService.T("About.Atmosphere.Text")</p>
+            </div>
+        </div>
+        <div class="lily-card">
+            <div class="lily-card-body">
+                <h3>@LanguageService.T("About.Hygiene.Title")</h3>
+                <p>@LanguageService.T("About.Hygiene.Text")</p>
+            </div>
+        </div>
+        <div class="lily-card">
+            <div class="lily-card-body">
+                <h3>@LanguageService.T("About.Serious.Title")</h3>
+                <p>@LanguageService.T("About.Serious.Text")</p>
+            </div>
+        </div>
+    </div>
+</section>
+
+@code {
+    [Inject]
+    private HttpClient? Http { get; set; }
+
+    private List<string> galleryImages = new();
+    private string? lightboxImage;
+
+    private void OpenLightbox(string src) => lightboxImage = src;
+    private void CloseLightbox() => lightboxImage = null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Try to fetch image list from server API; fall back to default paths
+        try
+        {
+            if (Http is not null)
+            {
+                var imgs = await Http.GetFromJsonAsync<List<string>>("/api/gallery/ueberuns");
+                if (imgs != null && imgs.Count > 0)
+                {
+                    galleryImages = imgs;
+                    return;
+                }
+            }
+        }
+        catch
+        {
+            // ignore and use fallback
+        }
+
+        // Fallback: update these paths to match your filenames if needed
+        galleryImages = new List<string>
+        {
+            "/Images/UeberUns/1.jpg",
+            "/Images/UeberUns/2.jpg",
+            "/Images/UeberUns/3.jpg",
+            "/Images/UeberUns/4.jpg",
+        };
+    }
+}

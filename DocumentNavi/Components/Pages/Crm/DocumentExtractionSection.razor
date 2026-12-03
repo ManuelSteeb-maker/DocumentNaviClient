@@ -1,0 +1,33 @@
+@using Razor.Components.Common
+@using Razor.Components.Indicators
+@using DocumentNavi.Models.Crm
+@inherits Base
+
+@if (ProcessingStatus == DocumentProcessingStatus.Failed)
+{
+    <MudAlert Severity="Severity.Error">@LanguageService.T("Documents.Processing.Failed")</MudAlert>
+}
+<AsyncStateView IsLoading="isLoading"
+                ErrorMessage="@errorMessage"
+                ShowEmptyState="extraction is null"
+                EmptyMessage="@LanguageService.T("Documents.Extraction.Empty")">
+    <ChildContent>
+        <MudStack Spacing="2">
+            <MudStack Row="true" AlignItems="AlignItems.Center">
+                <MudChip T="string">@LanguageService.T($"Documents.Review.{extraction!.ApprovalStatus}")</MudChip>
+                <ConfidenceIndicator Value="@extraction.ClassificationConfidence" />
+                <MudText>@LanguageService.T($"Documents.Type.{extraction.DetectedType}")</MudText>
+            </MudStack>
+            @foreach (var card in DocumentPipeline.KeyFields(extraction!))
+            {
+                <MudText>@LanguageService.T(card.LabelKey): @card.Field.Value</MudText>
+            }
+            @if (proposal is not null)
+            {
+                <MudAlert Severity="Severity.Info" Dense="true">
+                    @LanguageService.T("Documents.Extraction.ProposalHint", new { name = proposal.Name, count = proposal.AffectedDocumentCount })
+                </MudAlert>
+            }
+        </MudStack>
+    </ChildContent>
+</AsyncStateView>

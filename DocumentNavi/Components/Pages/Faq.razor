@@ -1,0 +1,46 @@
+@page "/faq"
+@using Razor.Components.Common
+@using Microsoft.AspNetCore.Authorization
+@attribute [Menu("Nav.Faq", Order = 40)]
+@attribute [AllowAnonymous]
+@inherits Base
+
+<PageTitle>@LanguageService.T("FAQ.Title")</PageTitle>
+
+<section class="lily-section">
+    <h1>@LanguageService.T("FAQ.Heading")</h1>
+    <p class="lily-section-intro">@LanguageService.T("FAQ.Intro")</p>
+
+    <MudExpansionPanels Class="lily-accordion" MultiExpansion="false">
+        <MudExpansionPanel Text="@LanguageService.T("FAQ.Q1")">
+            <p>@LanguageService.T("FAQ.A1")</p>
+        </MudExpansionPanel>
+        <MudExpansionPanel Text="@LanguageService.T("FAQ.Q2")">
+            <p>@LanguageService.T("FAQ.A2")</p>
+        </MudExpansionPanel>
+        <MudExpansionPanel Text="@LanguageService.T("FAQ.Q3")">
+            <p>@LanguageService.T("FAQ.A3")</p>
+        </MudExpansionPanel>
+        <MudExpansionPanel Text="@LanguageService.T("FAQ.Q4")">
+            <p>@LanguageService.T("FAQ.A4")</p>
+        </MudExpansionPanel>
+        <MudExpansionPanel Text="@LanguageService.T("FAQ.Q5")">
+            <p>@LanguageService.T("FAQ.A5")</p>
+        </MudExpansionPanel>
+        <MudExpansionPanel Text="@LanguageService.T("FAQ.Q6")">
+            <p>@LanguageService.T("FAQ.A6")</p>
+        </MudExpansionPanel>
+        <MudExpansionPanel Text="@LanguageService.T("FAQ.Q7")">
+            <p>@LanguageService.T("FAQ.A7")</p>
+        </MudExpansionPanel>
+        <MudExpansionPanel Text="@LanguageService.T("FAQ.Q8")">
+            <p>@LanguageService.T("FAQ.A8")</p>
+        </MudExpansionPanel>
+    </MudExpansionPanels>
+</section>
+
+<section class="lily-section lily-section-alt">
+    <h2>@LanguageService.T("FAQ.More.Title")</h2>
+    <p>@LanguageService.T("FAQ.More.Text")</p>
+    <MudButton Href="/contact" Variant="Variant.Filled" Color="Color.Primary" Class="lily-mud-button">@LanguageService.T("FAQ.More.CTA")</MudButton>
+</section>

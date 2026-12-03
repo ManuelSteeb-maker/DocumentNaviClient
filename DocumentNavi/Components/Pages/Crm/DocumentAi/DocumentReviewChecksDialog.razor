@@ -1,0 +1,47 @@
+@using Razor.Components.Common
+@inherits Base
+
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="1">
+            <MudAlert Severity="@ApprovalSeverity" Dense="true">@ApprovalText</MudAlert>
+            @if (Diagnostics.Count == 0)
+            {
+                <MudText Typo="Typo.caption">@LanguageService.T("Documents.Review.Checks.None")</MudText>
+            }
+            else
+            {
+                @foreach (var diagnostic in Diagnostics)
+                {
+                    <MudAlert Severity="Severity.Warning" Dense="true">@diagnostic</MudAlert>
+                }
+            }
+            @foreach (var check in Checks)
+            {
+                <MudAlert Severity="@check.Severity" Dense="true">@check.Text</MudAlert>
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Close">@LanguageService.T("Common.Close")</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    public IMudDialogInstance Dialog { get; set; } = default!;
+
+    [Parameter]
+    public string ApprovalText { get; set; } = string.Empty;
+
+    [Parameter]
+    public Severity ApprovalSeverity { get; set; } = Severity.Info;
+
+    [Parameter]
+    public IReadOnlyList<string> Diagnostics { get; set; } = [];
+
+    [Parameter]
+    public IReadOnlyList<DocumentReview.ReviewCheckDialogItem> Checks { get; set; } = [];
+
+    private void Close() => Dialog.Close();
+}

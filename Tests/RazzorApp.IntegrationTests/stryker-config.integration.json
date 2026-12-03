@@ -1,0 +1,24 @@
+{
+  "$schema": "https://raw.githubusercontent.com/stryker-mutator/stryker-net/master/docs/schema/stryker-schema.json",
+  "stryker-config": {
+    "project": "../../RazorApp.slnx",
+    "mutate": [
+      "../../DocumentNavi/**/*.cs",
+      "!**/*.g.cs",
+      "!**/AssemblyInfo.cs"
+    ],
+    "reporters": [
+      "progress",
+      "cleartext",
+      "html",
+      "json"
+    ],
+    "thresholds": {
+      "high": 75,
+      "low": 50,
+      "break": 0
+    },
+    "concurrency": 4,
+    "verbosity": "info"
+  }
+}

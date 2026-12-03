@@ -1,0 +1,70 @@
+﻿@page "/crm/documents/admin/category"
+@using Microsoft.AspNetCore.Authorization
+@using Razor.Components.Common
+@using Razor.Components.GenericCrud
+@using Razor.Components.Permission
+@using DocumentNavi.Models.Crm
+@attribute [Menu("Nav.DocumentsCategory", Workspace = "Nav.Admin.Documents", WorkspaceOrder = 20, Icon = Icons.Material.Filled.Description, Order = 20, GroupOrder = 20)]
+@attribute [Authorize(Roles = "admin")]
+@inherits Base
+@implements IDisposable
+
+<PageHeaderBlock PageTitleText="@LanguageService.T("Nav.DocumentsCategory")"
+                 HeaderText="@LanguageService.T("Nav.DocumentsCategory")" />
+<PermissonGate HasAccess="CanManageCategories">
+    <DeniedContent>
+        <MudAlert Severity="Severity.Error">@LanguageService.T("Documents.Error.Authorization")</MudAlert>
+    </DeniedContent>
+    <ChildContent>
+        <MudTabs KeepPanelsAlive="true">
+            <MudTabPanel Text="@($"{LanguageService.T("DocumentCategory.Tab.Categories")}{(proposals.Count > 0 ? $" ({proposals.Count})" : "")}")">
+                <CrudPage @key="_listVersion"
+                          TGridItem="ReadDocumentCategoryDto"
+                          TEditItem="DocumentCategoryEditModel"
+                          FilterEndpoint="api/DocumentCategory/categoriesFilter"
+                          DropdownFilters="@DropdownFilters"
+                          GetEndpoint="api/DocumentCategory"
+                          SaveEndpoint="api/DocumentCategory"
+                          DeleteEndpoint="api/DocumentCategory/{id:guid}"
+                          ListTitle="@string.Empty"
+                          EditTitle="@LanguageService.T("DocumentCategory.Edit")"
+                          CreateTitle="@LanguageService.T("DocumentCategory.Create")"
+                          EnableCreateAction="true"
+                          EnableDeleteAction="true"
+                          EnableEditAction="true"
+                          EnableSelectionColumn="true"
+                          @bind-SelectedItems="selectedCategories">
+                    <ToolbarContent>
+                        <MudButton Variant="Variant.Outlined"
+                                   Color="Color.Success"
+                                   Disabled="@(!CanReviewSelection || isReviewing)"
+                                   OnClick="ApproveSelectedAsync">@LanguageService.T("DocumentCategory.Approve")</MudButton>
+                        <MudButton Variant="Variant.Outlined"
+                                   Color="Color.Error"
+                                   Disabled="@(!CanReviewSelection || isReviewing)"
+                                   OnClick="RejectSelectedAsync">@LanguageService.T("DocumentCategory.Reject")</MudButton>
+                    </ToolbarContent>
+                </CrudPage>
+            </MudTabPanel>
+            <MudTabPanel Text="@LanguageService.T("DocumentCategory.Tab.Proposals", new { count = proposals.Count })">
+                @if (proposalsError is not null)
+                {
+                    <MudAlert Severity="Severity.Error">@proposalsError</MudAlert>
+                }
+                @if (proposals.Count == 0 && proposalsError is null)
+                {
+                    <MudAlert Severity="Severity.Info">@LanguageService.T("DocumentCategory.Proposals.Empty")</MudAlert>
+                }
+                <MudStack Spacing="2">
+                    @foreach (var proposalEntry in proposals.Select((proposal, index) => new { proposal, index }))
+                    {
+                        var proposal = proposalEntry.proposal;
+                        <AiCategoryProposalCard @key="GetProposalRenderKey(proposal, proposalEntry.index)" Proposal="proposal"
+                                                OnResolved="OnProposalResolvedAsync"
+                                                OnLater="() => DismissProposalEntry(proposal)" />
+                    }
+                </MudStack>
+            </MudTabPanel>
+        </MudTabs>
+    </ChildContent>
+</PermissonGate>

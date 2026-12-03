@@ -1,0 +1,38 @@
+@using Razor.Components.Common
+@using DocumentNavi.Models.Crm
+@using Razor.Components.ExtendedControlls.ExtendedSelector
+@inherits Base
+
+<MudDialog>
+    <DialogContent>
+        <ExtendedMudSelect TValue="DocumentRejectionReason"
+                           @bind-Value="reason"
+                           Label="@LanguageService.T("Documents.Review.Reject.Reason")"
+                           Items="Enum.GetValues<DocumentRejectionReason>()"
+                           TextSelector="FormatRejectionReason" />
+        <MudTextField T="string" @bind-Value="comment" MaxLength="2000" Lines="4"
+                      Label="@LanguageService.T("Documents.Review.Reject.Comment")" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@Cancel">@LanguageService.T("Common.Cancel")</MudButton>
+        <MudButton OnClick="@Reject" Color="Color.Error" Disabled="@(comment?.Length > 2000)">@LanguageService.T("Documents.Extraction.Reject")</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    /// <summary>Dialog instance supplied by the existing MudBlazor dialog provider.</summary>
+    [CascadingParameter]
+    public IMudDialogInstance Dialog { get; set; } = default!;
+    private DocumentRejectionReason reason;
+    private string? comment;
+
+    private string FormatRejectionReason(DocumentRejectionReason value) =>
+        LanguageService.T($"Documents.Review.Reject.Reason.{value}");
+
+    private void Cancel() => Dialog.Cancel();
+    private void Reject()
+    {
+        if (comment?.Length > 2000 || !Enum.IsDefined(reason)) return;
+        Dialog.Close(DialogResult.Ok(new RejectDocumentExtractionRequest { ReasonCode = reason, Comment = comment }));
+    }
+}

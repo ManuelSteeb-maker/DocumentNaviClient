@@ -1,0 +1,84 @@
+<Solution>
+  <Folder Name="/Projektmappenelemente/">
+    <File Path="buildstate.props" />
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Build.targets" />
+    <File Path="nuget.config" />
+    <File Path="README.md" />
+  </Folder>
+  <Folder Name="/Projektmappenelemente/Copilot/">
+    <File Path=".github/copilot-instructions.md" />
+  </Folder>
+  <Folder Name="/Projektmappenelemente/Copilot/app-startup-and-service-registration/">
+    <File Path=".github/skills/app-startup-and-service-registration/SKILL.md" />
+  </Folder>
+  <Folder Name="/Projektmappenelemente/Copilot/component-development/">
+    <File Path=".github/skills/component-development/SKILL.md" />
+  </Folder>
+  <Folder Name="/Projektmappenelemente/Copilot/crud-page-patterns/">
+    <File Path=".github/skills/crud-page-patterns/SKILL.md" />
+  </Folder>
+  <Folder Name="/Projektmappenelemente/Copilot/documentation-and-guidance-workflow/">
+    <File Path=".github/skills/documentation-and-guidance-workflow/SKILL.md" />
+  </Folder>
+  <Folder Name="/Projektmappenelemente/Copilot/localization/">
+    <File Path=".github/skills/localization/SKILL.md" />
+  </Folder>
+  <Folder Name="/Projektmappenelemente/Copilot/validation-and-tests/">
+    <File Path=".github/skills/validation-and-tests/SKILL.md" />
+  </Folder>
+  <Folder Name="/Projektmappenelemente/Docs/">
+    <File Path="Docs/Epic_Frontend_Steps/DOCUMENT_ACCOUNTING_BOUNDARY_DECISION_RECORD.md" />
+    <File Path="Docs/Epic_Frontend_Steps/EPIC-136-PROCESS-CHANGELOG.md" />
+    <File Path="Docs/Epic_Frontend_Steps/EPIC.md" />
+    <File Path="Docs/Epic_Frontend_Steps/FRONTEND-CHANGES-AND-IMPLEMENTATION-STORY-130-131.md" />
+    <File Path="Docs/Epic_Frontend_Steps/FRONTEND-CHANGES-AND-IMPLEMENTATION-STORY-132-139-140.md" />
+    <File Path="Docs/Epic_Frontend_Steps/FRONTEND-CONTRACT-UPDATE-STORY-130.md" />
+    <File Path="Docs/Epic_Frontend_Steps/FRONTEND-CONTRACT-UPDATE-STORY-131.md" />
+    <File Path="Docs/Epic_Frontend_Steps/FRONTEND-CONTRACT-UPDATE-STORY-132.md" />
+    <File Path="Docs/Epic_Frontend_Steps/FRONTEND-CONTRACT-UPDATE-STORY-140.md" />
+    <File Path="Docs/Epic_Frontend_Steps/FRONTEND-CONTRACT-UPDATE-STORY-141.md" />
+    <File Path="Docs/Epic_Frontend_Steps/FRONTEND-CONTRACT-UPDATE-STORY-142.md" />
+    <File Path="Docs/Epic_Frontend_Steps/FRONTEND-CONTRACT-UPDATE-STORY-143.md" />
+    <File Path="Docs/Epic_Frontend_Steps/FRONTEND-CONTRACT-UPDATE-STORY-144.md" />
+    <File Path="Docs/Epic_Frontend_Steps/FRONTEND-CONTRACT-UPDATE-STORY-145.md" />
+    <File Path="Docs/Epic_Frontend_Steps/FRONTEND-CONTRACT-UPDATE-STORY-146.md" />
+    <File Path="Docs/Epic_Frontend_Steps/FRONTEND-CONTRACT-UPDATE-STORY-147.md" />
+    <File Path="Docs/Epic_Frontend_Steps/FRONTEND-CONTRACT-UPDATE-STORY-148.md" />
+    <File Path="Docs/Epic_Frontend_Steps/FRONTEND-CONTRACT-UPDATE-STORY-149.md" />
+    <File Path="Docs/Epic_Frontend_Steps/FRONTEND-CONTRACT-UPDATE-STORY-150.md" />
+    <File Path="Docs/Epic_Frontend_Steps/FRONTEND-CONTRACT-UPDATE-STORY-151.md" />
+    <File Path="Docs/Epic_Frontend_Steps/FRONTEND-CONTRACT-UPDATE-STORY-152.md" />
+    <File Path="Docs/Epic_Frontend_Steps/Implementation_steps.md" />
+    <File Path="Docs/Epic_Frontend_Steps/STORY-141-IMPLEMENTATION-SUMMARY.md" />
+    <File Path="Docs/Epic_Frontend_Steps/STORY-142-IMPLEMENTATION-SUMMARY.md" />
+    <File Path="Docs/Epic_Frontend_Steps/STORY-143-IMPLEMENTATION-SUMMARY.md" />
+    <File Path="Docs/Epic_Frontend_Steps/STORY-144-IMPLEMENTATION-SUMMARY.md" />
+    <File Path="Docs/Epic_Frontend_Steps/STORY-145-IMPLEMENTATION-SUMMARY.md" />
+    <File Path="Docs/Epic_Frontend_Steps/STORY-146-IMPLEMENTATION-SUMMARY.md" />
+    <File Path="Docs/Epic_Frontend_Steps/STORY-147-IMPLEMENTATION-SUMMARY.md" />
+    <File Path="Docs/Epic_Frontend_Steps/STORY-148-IMPLEMENTATION-SUMMARY.md" />
+    <File Path="Docs/Epic_Frontend_Steps/STORY-148-MANUAL-TESTING.md" />
+    <File Path="Docs/Epic_Frontend_Steps/STORY-149-IMPLEMENTATION-SUMMARY.md" />
+    <File Path="Docs/Epic_Frontend_Steps/STORY-149-MANUAL-TESTING.md" />
+    <File Path="Docs/Epic_Frontend_Steps/STORY-150-IMPLEMENTATION-SUMMARY.md" />
+    <File Path="Docs/Epic_Frontend_Steps/STORY-150-MANUAL-TESTING.md" />
+    <File Path="Docs/Epic_Frontend_Steps/STORY-151-IMPLEMENTATION-SUMMARY.md" />
+    <File Path="Docs/Epic_Frontend_Steps/STORY-151-MANUAL-TESTING.md" />
+  </Folder>
+  <Folder Name="/Projektmappenelemente/Pipeline/">
+    <File Path=".github/workflows/develop-pre-release.yml" />
+    <File Path=".github/workflows/master-release.yml" />
+    <File Path=".github/workflows/nightly-develop-to-master.yml" />
+    <File Path=".github/workflows/pr-develop.yml" />
+    <File Path=".github/workflows/pr-master.yml" />
+    <File Path=".github/workflows/reusable-mutation.yml" />
+    <File Path=".github/workflows/reusable-validation.yml" />
+  </Folder>
+  <Folder Name="/Tests/">
+    <Project Path="Tests/RazorApp.Components.Tests/RazorApp.Components.Tests.csproj" Id="9e231dd5-37f1-4f96-8dda-de592ced0dd3" />
+    <Project Path="Tests/RazorApp.UnitTests/RazorApp.UnitTests.csproj" Id="e616c22e-e009-4c5d-a955-59c5309ac4b3" />
+    <Project Path="Tests/RazzorApp.IntegrationTests/RazorApp.IntegrationTests.csproj" Id="c2226e30-8560-4ddb-b7a2-90f926b14ce0" />
+  </Folder>
+  <Project Path="DocumentNavi/DocumentNavi.csproj" />
+</Solution>

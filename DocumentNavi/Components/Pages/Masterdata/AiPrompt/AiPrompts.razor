@@ -1,0 +1,29 @@
+@page "/masterdata/aiprompt/prompts"
+@using Microsoft.AspNetCore.Authorization
+@using Razor.Components.Common
+@using Razor.Components.GenericCrud
+@using Razor.Components.Permission
+@using DocumentNavi.Models.Masterdata.AiPrompt
+@attribute [Menu("Nav.AiPrompts", Icon = Icons.Material.Filled.Psychology, Order = 33, GroupOrder = 31)]
+@attribute [Authorize(Roles = "admin")]
+@inherits Base
+@implements IDisposable
+
+<PageHeaderBlock PageTitleText="@LanguageService.T("Nav.AiPrompts")"
+				 HeaderText="@LanguageService.T("Nav.AiPrompts")" />
+<PermissionGatePanel HasAccess="CanManagePrompts"
+					 DeniedMessage="@LanguageService.T("AiPrompt.Error.Authorization")">
+	<CrudPage TGridItem="ReadAiPromptWithCategoryDto"
+			  TEditItem="AiPromptEditModel"
+			  FilterEndpoint="api/AiPromptCqrs/GetAiPrompts"
+			  DropdownFilters="@DropdownFilters"
+			  GetEndpoint="api/AiPrompts"
+			  SaveEndpoint="api/AiPrompts"
+			  DeleteEndpoint="api/AiPrompts/{id:guid}"
+			  ListTitle="@string.Empty"
+			  EditTitle="@LanguageService.T("AiPrompt.Edit")"
+			  CreateTitle="@LanguageService.T("AiPrompt.Create")"
+			  EnableCreateAction="true"
+			  EnableDeleteAction="true"
+			  EnableEditAction="true" />
+</PermissionGatePanel>

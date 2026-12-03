@@ -1,0 +1,104 @@
+@page "/masterdata/translation/missinglocalization"
+@using Microsoft.AspNetCore.Authorization
+@using Razor.Components.Common
+@using Razor.Components.GenericGrid
+@using Razor.Components.JobUpdates
+@using DocumentNavi.Models.Masterdata.Localization
+@using DocumentNavi.Models.Masterdata.AiPrompt
+@using Razor.Components.ExtendedControlls.ExtendedSelector
+@attribute [Menu("Nav.MissingLocalization", Workspace = "Nav.Localization", WorkspaceOrder = 32, Order = 32, GroupOrder = 31)]
+@attribute [Authorize(Roles = "admin")]
+@inherits Base
+
+<PageTitle>@LanguageService.T("MissingLocalization.Title")</PageTitle>
+
+<MudText Typo="Typo.h4">@LanguageService.T("MissingLocalization.Title")</MudText>
+
+<JobUpdatePanel JobKey="@createSuggestionJobId.ToString()"
+				ManageSignalR="true"
+				DisplayMode="JobUpdateDisplayMode.Inline"
+				HubName="TranslationNotifications"
+				ProgressEventName="ReceiveProgress"
+				CompletedEventName="JobCompleted"
+				IsVisible="@isCreateSuggestionJobVisible"
+				AutoHideOnTerminalState="true"
+				StateChanged="@HandleCreateSuggestionJobStateChangedAsync" />
+
+<JobUpdatePanel JobKey="@applySuggestionJobId.ToString()"
+				ManageSignalR="true"
+				DisplayMode="JobUpdateDisplayMode.Inline"
+				HubName="ApplyTranslationSuggestionsNotifications"
+				ProgressEventName="ReceiveProgress"
+				CompletedEventName="JobCompleted"
+				IsVisible="@isApplySuggestionJobVisible"
+				AutoHideOnTerminalState="true"
+				OnCompleted="@HandleApplySuggestionJobCompletedAsync"
+				OnFailed="@HandleApplySuggestionJobFailedAsync" />
+
+<MudTabs>
+	<MudTabPanel Text="@LanguageService.T("MissingLocalization.Tab.MissingTranslations")">
+		<GenericGrid TItem="ReadMissingTranslation"
+					 ApiEndpoint="api/MissingTranslations"
+					 EnableColumnResizing="true"
+					 EnableColumnReordering="true"
+					 EnableSelectionColumn="true"
+					 EnableDeleteAction="true"
+					 EnableEditAction="true"
+					 OnEditAction="OpenDialog"
+					 EnableRowExpansion="true"
+					 UseFullDeleteAction="true"
+					 RowDetailTemplate="RowEditorTemplate"
+					 @bind-SelectedItems="selectedItems">
+			<ToolbarContent>
+				<MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Class="w-100">
+					<MudTooltip Text="@SelectedPromptTooltip">
+						<ExtendedMudSelectAdvanced TItem="ReadAiPromptWithCategoryDto" TValue="string"
+											   Label="@LanguageService.T("MissingLocalization.PromptSelector.Label")"
+											   Value="selectedPromptKey"
+											   ValueChanged="OnSelectedPromptKeyChanged"
+											   Dense="true"
+											   Disabled="@(aiPrompts.Length == 0)"
+											   Style="min-width: 320px;"
+											   Items="aiPrompts"
+											   ValueSelector="prompt => prompt.Key"
+											   TextSelector="prompt => prompt.Key" />
+					</MudTooltip>
+					@if (aiPrompts.Length == 0)
+					{
+						<MudText Typo="Typo.body2" Color="Color.Warning">@LanguageService.T("MissingLocalization.PromptSelector.NoPrompts")</MudText>
+					}
+					<MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(!CanCreateSuggestions)" OnClick="@CreateMissingTranslationAsync">
+						@LanguageService.T("MissingLocalization.CreateButton")
+					</MudButton>
+				</MudStack>
+			</ToolbarContent>
+		</GenericGrid>
+	</MudTabPanel>
+
+	<MudTabPanel Text="@LanguageService.T("MissingLocalization.Tab.TranslationSuggestions")">
+		<GenericGrid TItem="ReadTranslationSuggestionDto"
+					 @ref="translationSuggestionsGrid"
+					 ApiEndpoint="api/TranslationSuggestions"
+					 EnableColumnResizing="true"
+					 EnableColumnReordering="true"
+					 EnableSelectionColumn="true"
+					 EnableInlineEdit="true"
+					 @bind-SelectedItems="selectedSuggestionItems">
+			<ToolbarContent>
+				<MudButton Variant="Variant.Filled"
+						   Color="Color.Primary"
+						   Disabled="@(!CanApplySelectedSuggestions)"
+						   OnClick="ApplySelectedSuggestionsAsync">
+					@LanguageService.T("MissingLocalization.ApplySuggestions.Button")
+				</MudButton>
+			</ToolbarContent>
+		</GenericGrid>
+	</MudTabPanel>
+</MudTabs>
+
+@code {
+	private RenderFragment<ReadMissingTranslation> RowEditorTemplate => item => @<MudPaper Class="pa-3">
+		<MudTextField T="string" Label="@LanguageService.T("MissingLocalization.Editor.Key")" Value="@item.Key" ValueChanged="v => item.Key = v" />
+		<MudButton OnClick="SaveItemAsync">@LanguageService.T("MissingLocalization.Editor.Save")</MudButton>
+	</MudPaper>;
+}

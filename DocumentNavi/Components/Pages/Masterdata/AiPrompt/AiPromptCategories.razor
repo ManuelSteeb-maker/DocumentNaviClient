@@ -1,0 +1,28 @@
+@page "/masterdata/aiprompt/categories"
+@using Microsoft.AspNetCore.Authorization
+@using Razor.Components.Common
+@using Razor.Components.GenericCrud
+@using Razor.Components.Permission
+@using DocumentNavi.Models.Masterdata.AiPrompt
+@attribute [Menu("Nav.AiPromptCategories", Icon = Icons.Material.Filled.Category, Order = 32, GroupOrder = 31)]
+@attribute [Authorize(Roles = "admin")]
+@inherits Base
+@implements IDisposable
+
+<PageHeaderBlock PageTitleText="@LanguageService.T("Nav.AiPromptCategories")"
+				 HeaderText="@LanguageService.T("Nav.AiPromptCategories")" />
+<PermissionGatePanel HasAccess="CanManageCategories"
+					 DeniedMessage="@LanguageService.T("AiPrompt.Error.Authorization")">
+	<CrudPage TGridItem="ReadAiPromptCategoryDto"
+			  TEditItem="AiPromptCategoryEditModel"
+			  FilterEndpoint="api/AiPromptCategories"
+			  GetEndpoint="api/AiPromptCategories"
+			  SaveEndpoint="api/AiPromptCategories"
+			  DeleteEndpoint="api/AiPromptCategories/{id:guid}"
+			  ListTitle="@string.Empty"
+			  EditTitle="@LanguageService.T("AiPromptCategory.Edit")"
+			  CreateTitle="@LanguageService.T("AiPromptCategory.Create")"
+			  EnableCreateAction="true"
+			  EnableDeleteAction="true"
+			  EnableEditAction="true" />
+</PermissionGatePanel>

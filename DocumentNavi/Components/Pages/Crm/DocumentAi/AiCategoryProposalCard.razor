@@ -1,0 +1,86 @@
+@using Razor.Components.Common
+@using Razor.Components.Indicators
+@using Razor.Components.JobUpdates
+@using Razor.Components.ExtendedControlls.ExtendedSelector
+@using Razor.Components.ExtendedControlls.ExtendedRadio
+@using DocumentNavi.Models.Crm
+@inherits Base
+
+<MudPaper Class="pa-4" Elevation="2">
+	<MudStack Spacing="2">
+		<MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween">
+			<MudText Typo="Typo.h6">@Proposal.Name</MudText>
+			<ConfidenceIndicator Value="@Proposal.AverageConfidence" Size="Size.Small" />
+		</MudStack>
+		<MudText Typo="Typo.caption">@LanguageService.T("AiCategoryProposal.Key", new { key = Proposal.Key })</MudText>
+		<MudText Typo="Typo.caption">@LanguageService.T("AiCategoryProposal.AffectedDocuments", new { count = Proposal.AffectedDocumentCount })</MudText>
+		<MudButton Variant="Variant.Text" Size="Size.Small" Href="@($"/crm/documents?categoryKey={Proposal.Id}")">@LanguageService.T("AiCategoryProposal.ViewAffectedDocuments")</MudButton>
+		@if (!string.IsNullOrWhiteSpace(Proposal.SuggestedModelId))
+		{
+			<MudText Typo="Typo.caption">@LanguageService.T("AiCategoryProposal.SuggestedModel", new { model = Proposal.SuggestedModelId })</MudText>
+		}
+
+		<ExtendedMudRadioGroup TValue="AiCategoryProposalDecision"
+							Items="Enum.GetValues<AiCategoryProposalDecision>()"
+							Value="decision"
+							ValueChanged="@(value => decision = value)"
+							TextSelector="FormatDecision" />
+
+		@if (decision == AiCategoryProposalDecision.Accept)
+		{
+			<MudStack Row="true" Wrap="Wrap.Wrap">
+				<MudTextField T="string" @bind-Value="acceptModel.Name" Label="@LanguageService.T("DocumentCategory.Name")" Required="true" />
+				<ExtendedMudSelect TValue="DocumentType"
+							   @bind-Value="acceptModel.DocumentType"
+							   Label="@LanguageService.T("DocumentCategory.DocumentType")"
+							   Items="Enum.GetValues<DocumentType>()"
+							   TextSelector="FormatDocumentType" />
+				<ExtendedMudSelect TValue="DocumentDirection"
+							   @bind-Value="acceptModel.Direction"
+							   Label="@LanguageService.T("DocumentCategory.Direction")"
+							   Items="Enum.GetValues<DocumentDirection>()" />
+			</MudStack>
+			<MudTextField T="string" @bind-Value="acceptModel.Keywords" Lines="2" Label="@LanguageService.T("DocumentCategory.Keywords")" />
+			<ExtendedMudSelectAdvanced TItem="ReadPrebuiltDocumentModelDto" TValue="Guid?"
+								   Value="acceptModel.PrebuiltDocumentModelId"
+								   ValueChanged="@(value => acceptModel.PrebuiltDocumentModelId = value)"
+								   Label="@LanguageService.T("DocumentCategory.PrebuiltModel")"
+								   Clearable="true"
+								   Items="prebuiltModels.Where(m => m.IsActive).ToArray()"
+								   ValueSelector="model => (Guid?)model.Id"
+								   TextSelector="model => model.ModelId" />
+			<MudNumericField T="decimal" @bind-Value="acceptModel.AutoApproveConfidence" Min="0" Max="1" Step="0.01m"
+							 Label="@LanguageService.T("DocumentCategory.AutoApproveConfidence")" />
+		}
+		else if (decision == AiCategoryProposalDecision.Merge)
+		{
+			<ExtendedMudSelectAdvanced TItem="SimilarCategoryDto" TValue="Guid?"
+								   Value="mergeIntoCategoryId"
+								   ValueChanged="@(value => mergeIntoCategoryId = value)"
+								   Label="@LanguageService.T("AiCategoryProposal.MergeTarget")"
+								   Items="Proposal.SimilarCategories"
+								   ValueSelector="category => (Guid?)category.Id"
+								   TextSelector="FormatMergeTarget" />
+		}
+
+		<MudCheckBox T="bool" @bind-Value="reanalyzeAffectedDocuments" Label="@LanguageService.T("AiCategoryProposal.Reanalyze")" />
+		@if (isJobPanelVisible && reanalyzeJobId is { } jobId)
+		{
+			<JobUpdatePanel JobKey="@jobId.ToString()" ManageSignalR="true" DisplayMode="JobUpdateDisplayMode.Inline" HubName="DocumentExtractionNotifications" IsVisible="true" AutoHideOnTerminalState="true" />
+		}
+
+		@foreach (var error in validationErrors)
+		{
+			<MudAlert Severity="Severity.Error">@error</MudAlert>
+		}
+		@if (serverError is not null)
+		{
+			<MudAlert Severity="Severity.Error">@serverError</MudAlert>
+		}
+
+		<MudStack Row="true" Justify="Justify.FlexEnd">
+			<MudButton Variant="Variant.Text" Disabled="@isSubmitting" OnClick="LaterAsync">@LanguageService.T("AiCategoryProposal.Later")</MudButton>
+			<MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@isSubmitting" OnClick="SubmitAsync">@LanguageService.T("AiCategoryProposal.Submit")</MudButton>
+		</MudStack>
+	</MudStack>
+</MudPaper>

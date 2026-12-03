@@ -1,0 +1,229 @@
+name: Reusable Mutation Tests
+
+env:
+  CI: true
+
+on:
+  workflow_call:
+    inputs:
+      job-name:
+        required: true
+        type: string
+      base-branch:
+        required: false
+        type: string
+        default: master
+      compare-ref:
+        required: false
+        type: string
+      prefer-merge-parent:
+        required: false
+        type: boolean
+        default: false
+    secrets:
+      USERNAME:
+        required: true
+      TOKEN:
+        required: true
+      STRYKER_DASHBOARD_API_KEY:
+        required: false
+
+jobs:
+  detect-cs-changes:
+    name: Detect C# file changes
+    runs-on: ubuntu-24.04
+    outputs:
+      cs-changed: ${{ steps.check-changes.outputs.changed }}
+      compare-ref: ${{ steps.check-changes.outputs.compare-ref }}
+      mutation-matrix: ${{ steps.check-changes.outputs.mutation-matrix }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Check if C# files changed
+        id: check-changes
+        shell: bash
+        env:
+          PREFER_MERGE_PARENT: ${{ inputs.prefer-merge-parent }}
+          INPUT_COMPARE_REF: ${{ inputs.compare-ref }}
+          BASE_BRANCH: ${{ inputs.base-branch }}
+        run: |
+          if [ "$PREFER_MERGE_PARENT" = "true" ] && git rev-parse HEAD^2 >/dev/null 2>&1; then
+            COMPARE_REF=$(git rev-parse HEAD^1)
+            echo "Detected merge commit; comparing merged PR changes from $COMPARE_REF to HEAD"
+          elif [ -n "$INPUT_COMPARE_REF" ]; then
+            COMPARE_REF=$(git rev-parse "$INPUT_COMPARE_REF")
+            echo "Comparing C# changes from $COMPARE_REF to HEAD"
+          else
+            git fetch origin "$BASE_BRANCH" HEAD --depth=1
+            COMPARE_REF=$(git rev-parse "origin/$BASE_BRANCH")
+            echo "Comparing C# changes from $COMPARE_REF to HEAD"
+          fi
+
+          echo "compare-ref=$COMPARE_REF" >> "$GITHUB_OUTPUT"
+
+          mapfile -t CHANGED_FILES < <(git diff "$COMPARE_REF"...HEAD --name-only -- '*.cs')
+          CHANGED=${#CHANGED_FILES[@]}
+
+          if [ "$CHANGED" -eq 0 ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "mutation-matrix=[]" >> "$GITHUB_OUTPUT"
+            echo "No C# files changed, skipping mutation tests"
+            exit 0
+          fi
+
+          echo "Found $CHANGED changed C# files"
+          printf '%s\n' "${CHANGED_FILES[@]}"
+
+          CHANGED_TEXT=$(printf '%s\n' "${CHANGED_FILES[@]}")
+
+          has_match() {
+            local pattern="$1"
+            printf '%s\n' "$CHANGED_TEXT" | grep -E -q "$pattern"
+          }
+
+          contains_scope() {
+            local target="$1"
+            for scope in "${SELECTED_SCOPES[@]}"; do
+              if [ "$scope" = "$target" ]; then
+                return 0
+              fi
+            done
+            return 1
+          }
+
+          print_scope_summary() {
+            echo "Selected mutation scopes:"
+            if [ "${#SELECTED_SCOPES[@]}" -eq 0 ]; then
+              echo " - (none)"
+            else
+              printf ' - %s\n' "${SELECTED_SCOPES[@]}"
+            fi
+
+            echo "Skipped mutation scopes:"
+            local skipped=0
+            for scope in "${ALL_SCOPES[@]}"; do
+              if ! contains_scope "$scope"; then
+                echo " - $scope"
+                skipped=1
+              fi
+            done
+            if [ "$skipped" -eq 0 ]; then
+              echo " - (none)"
+            fi
+          }
+
+          ALL_SCOPES=(
+            "Components"
+            "Unit"
+            "Integration"
+          )
+
+          MATRIX_ITEMS=()
+          SELECTED_SCOPES=()
+
+          add_item() {
+            MATRIX_ITEMS+=("$1")
+            SELECTED_SCOPES+=("$2")
+          }
+
+          if has_match '^Tests/RazorApp.Components.Tests/|^LilyMassage/Components/|^TestUI/Components/'; then
+            add_item '{"name":"Components","working-directory":"Tests/RazorApp.Components.Tests","config":"stryker-config.components.json","output":"../../mutation-report-components","artifact":"mutation-report-components"}' "Components"
+          fi
+
+          if has_match '^Tests/RazorApp.UnitTests/|^LilyMassage/Models/|^LilyMassage/ServiceExtensions/|^LilyMassage/Program\.cs$|^TestUI/Models/|^TestUI/Services/|^TestUI/ServiceExtensions/|^TestUI/Program\.cs$'; then
+            add_item '{"name":"Unit","working-directory":"Tests/RazorApp.UnitTests","config":"stryker-config.unit.json","output":"../../mutation-report-unit","artifact":"mutation-report-unit"}' "Unit"
+          fi
+
+          if has_match '^Tests/RazzorApp.IntegrationTests/|^LilyMassage/ServiceExtensions/|^LilyMassage/Program\.cs$|^TestUI/ServiceExtensions/|^TestUI/Program\.cs$'; then
+            add_item '{"name":"Integration","working-directory":"Tests/RazzorApp.IntegrationTests","config":"stryker-config.integration.json","output":"../../mutation-report-integration","artifact":"mutation-report-integration"}' "Integration"
+          fi
+
+          print_scope_summary
+
+          if [ "${#MATRIX_ITEMS[@]}" -eq 0 ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "mutation-matrix=[]" >> "$GITHUB_OUTPUT"
+            echo "No relevant mutation scopes were affected by changed C# files, skipping mutation tests"
+            exit 0
+          fi
+
+          MATRIX_JSON="[$(IFS=,; echo "${MATRIX_ITEMS[*]}")]"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          echo "mutation-matrix=$MATRIX_JSON" >> "$GITHUB_OUTPUT"
+          echo "Selected mutation matrix JSON: $MATRIX_JSON"
+
+  mutation-tests:
+    needs: detect-cs-changes
+    if: needs.detect-cs-changes.outputs.cs-changed == 'true'
+    name: ${{ inputs.job-name }}
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.detect-cs-changes.outputs.mutation-matrix) }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install Stryker.NET tool
+        run: dotnet tool install --global dotnet-stryker --version 5.1.0
+
+      - name: Add .NET tools to PATH
+        run: echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+
+      - name: Add GitHub NuGet source
+        run: |
+          dotnet nuget add source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json" \
+            --name "github" \
+            --username "${{ secrets.USERNAME }}" \
+            --password "${{ secrets.TOKEN }}" \
+            --store-password-in-clear-text
+
+      - name: Restore solution
+        run: dotnet restore RazorApp.slnx
+
+      - name: Run mutation tests
+        shell: bash
+        working-directory: ${{ matrix.working-directory }}
+        env:
+          STRYKER_DASHBOARD_API_KEY: ${{ secrets.STRYKER_DASHBOARD_API_KEY }}
+          COMPARE_REF: ${{ needs.detect-cs-changes.outputs.compare-ref }}
+        run: |
+          set +e
+          args=(--config-file "${{ matrix.config }}" --output "${{ matrix.output }}")
+
+          if [ -n "$COMPARE_REF" ]; then
+            args+=("--since:$COMPARE_REF")
+            echo "Scoping mutation run for ${{ matrix.name }} to files changed since $COMPARE_REF"
+          fi
+
+          if [ -n "$STRYKER_DASHBOARD_API_KEY" ]; then
+            args+=(--reporter Dashboard --dashboard-api-key "$STRYKER_DASHBOARD_API_KEY" --version "$GITHUB_SHA")
+          fi
+
+          dotnet stryker "${args[@]}"
+          EXIT_CODE=$?
+          if [ "$EXIT_CODE" -ne 0 ]; then
+            echo "Mutation tests for ${{ matrix.name }} reported failures, but this job is informational only."
+          fi
+          exit 0
+
+      - name: Upload mutation report
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.artifact }}
+          if-no-files-found: ignore

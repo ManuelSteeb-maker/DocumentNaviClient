@@ -1,0 +1,42 @@
+{
+  "profiles": {
+    "http": {
+      "commandName": "Project",
+      "launchBrowser": true,
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      },
+      "dotnetRunMessages": true,
+      "applicationUrl": "http://localhost:7145"
+    },
+    "https": {
+      "commandName": "Project",
+      "launchBrowser": true,
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      },
+      "dotnetRunMessages": true,
+      "applicationUrl": "https://localhost:7144;http://localhost:7145"
+    },
+    "Container (Dockerfile)": {
+      "commandName": "Docker",
+      "launchBrowser": true,
+      "launchUrl": "{Scheme}://{ServiceHost}:{ServicePort}",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "DOTNET_ENVIRONMENT": "Development",
+        "ASPNETCORE_HTTPS_PORTS": "8080",
+        "ASPNETCORE_HTTP_PORTS": "8081",
+        "APP_CONFIG_ENV": "DockerDevelopment",
+        "ASPNETCORE_Kestrel__Certificates__Default__Path": "/home/app/.aspnet/https/aspnetcore-devcert.pfx",
+        "ASPNETCORE_Kestrel__Certificates__Default__Password": "mypassword",
+        "HttpClients__ApiClient__BaseAddress": "https://crm.api:8080",
+        "HttpClients__GridDataClient__BaseAddress": "https://crm.api:8080"
+      },
+      "containerRunArguments": "--network dockercompose8014634408702951682_auth-network",
+      "publishAllPorts": true,
+      "useSSL": true
+    }
+  },
+  "$schema": "https://json.schemastore.org/launchsettings.json"
+}

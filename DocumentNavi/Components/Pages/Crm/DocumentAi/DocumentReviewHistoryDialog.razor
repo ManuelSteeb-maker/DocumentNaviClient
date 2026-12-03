@@ -1,0 +1,36 @@
+@using Razor.Components.Common
+@inherits Base
+
+<MudDialog>
+    <DialogContent>
+        @if (Entries.Count == 0)
+        {
+            <MudText>@LanguageService.T("Documents.Review.History.Empty")</MudText>
+        }
+        else
+        {
+            @foreach (var entry in Entries)
+            {
+                <MudPaper Outlined="true" Class="pa-2 mb-2">
+                    @foreach (var line in entry.Lines)
+                    {
+                        <MudText>@line</MudText>
+                    }
+                </MudPaper>
+            }
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Close">@LanguageService.T("Common.Close")</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    public IMudDialogInstance Dialog { get; set; } = default!;
+
+    [Parameter]
+    public IReadOnlyList<DocumentReview.ReviewHistoryDialogEntry> Entries { get; set; } = [];
+
+    private void Close() => Dialog.Close();
+}

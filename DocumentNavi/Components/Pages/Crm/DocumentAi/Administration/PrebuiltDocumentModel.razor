@@ -1,0 +1,27 @@
+@page "/crm/documents/admin/prebuilt-model"
+@using Microsoft.AspNetCore.Authorization
+@using Razor.Components.Common
+@using Razor.Components.GenericCrud
+@using DocumentNavi.Models.Crm
+@attribute [Menu("Nav.DocumentsPrebuiltModel", Workspace = "Nav.Admin.Documents", WorkspaceOrder = 21, Icon = Icons.Material.Filled.Psychology, Order = 21, GroupOrder = 20)]
+@attribute [Authorize(Roles = "admin")]
+@inherits Base
+@implements IDisposable
+
+<PageHeaderBlock PageTitleText="@LanguageService.T("Nav.DocumentsPrebuiltModel")"
+				 HeaderText="@LanguageService.T("Nav.DocumentsPrebuiltModel")" />
+<PermissionGatePanel HasAccess="CanManageModels"
+					 DeniedMessage="@LanguageService.T("Documents.Error.Authorization")">
+	<CrudPage TGridItem="ReadPrebuiltDocumentModelDto"
+			  TEditItem="PrebuiltDocumentModelEditModel"
+			  FilterEndpoint="api/PrebuiltDocumentModel"
+			  GetEndpoint="api/PrebuiltDocumentModel"
+			  SaveEndpoint="api/PrebuiltDocumentModel"
+			  DeleteEndpoint="api/PrebuiltDocumentModel/{id:guid}"
+			  ListTitle="@string.Empty"
+			  EditTitle="@LanguageService.T("PrebuiltDocumentModel.Edit")"
+			  CreateTitle="@LanguageService.T("PrebuiltDocumentModel.Create")"
+			  EnableCreateAction="true"
+			  EnableDeleteAction="true"
+			  EnableEditAction="true" />
+</PermissionGatePanel>

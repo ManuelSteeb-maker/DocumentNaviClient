@@ -1,0 +1,314 @@
+@page "/crm/documents/admin/quality-operations"
+@using Microsoft.AspNetCore.Authorization
+@using Razor.Components.Common
+@using Razor.Components.Permission
+@attribute [Authorize(Roles = "admin")]
+@attribute [Menu("Nav.DocumentQualityOperations", Workspace = "Nav.Admin.Documents", WorkspaceOrder = 22, Icon = Icons.Material.Filled.Analytics, Order = 22, GroupOrder = 20)]
+@inherits Base
+
+<PageTitle>@LanguageService.T("Nav.DocumentQualityOperations")</PageTitle>
+
+<PermissonGate HasAccess="@CanAccessQualityOperations">
+	<DeniedContent>
+		<MudAlert Severity="Severity.Error">@LanguageService.T("Documents.Error.Authorization")</MudAlert>
+	</DeniedContent>
+	<ChildContent>
+		<MudStack Spacing="2" Class="pa-2">
+			<MudPaper Elevation="0" Outlined="true" Style="background: linear-gradient(135deg, #f7f9ff 0%, #ffffff 72%);">
+				<MudStack Spacing="2">
+					<MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Start" Wrap="Wrap.Wrap">
+						<MudStack Spacing="1">
+							<MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+								<MudAvatar Size="Size.Medium" Color="Color.Primary" Variant="Variant.Outlined">
+									<MudIcon Icon="@Icons.Material.Filled.Analytics" Size="Size.Small" />
+								</MudAvatar>
+								<MudText Typo="Typo.h4">@LanguageService.T("Nav.DocumentQualityOperations")</MudText>
+							</MudStack>
+							<MudText Typo="Typo.body1" Color="Color.Secondary">@LanguageService.T("Documents.QualityOperations.Description")</MudText>
+						</MudStack>
+
+						<MudTabs ActivePanelIndex="@SelectedModeTabIndex" ActivePanelIndexChanged="@SetDashboardTabAsync" Rounded="true" Elevation="0" Outlined="true">
+							<MudTabPanel Text="@LanguageService.T("Documents.QualityOperations.Mode.LiveOperations")" />
+							<MudTabPanel Text="@LanguageService.T("Documents.QualityOperations.Mode.OfflineBenchmark")" />
+						</MudTabs>
+					</MudStack>
+
+					<MudExpansionPanels Elevation="0" Outlined="true" Dense="true">
+						<MudExpansionPanel Text="@LanguageService.T("Documents.QualityOperations.Filter.Title")" Expanded="@filtersExpanded" ExpandedChanged="@SetFiltersExpanded">
+							<MudGrid Spacing="1">
+								<MudItem xs="12" sm="6" md="3">
+									<MudTextField T="string" Margin="Margin.Dense" Label="@LanguageService.T("Documents.QualityOperations.Filter.DatasetVersion")" Value="@datasetVersion" ValueChanged="@(v => datasetVersion = v)" Immediate="true" Variant="Variant.Outlined" />
+								</MudItem>
+								<MudItem xs="12" sm="6" md="3">
+									<MudTextField T="string" Margin="Margin.Dense" Label="@LanguageService.T("Documents.QualityOperations.Filter.PipelineVersion")" Value="@pipelineVersion" ValueChanged="@(v => pipelineVersion = v)" Immediate="true" Variant="Variant.Outlined" />
+								</MudItem>
+								<MudItem xs="12" sm="6" md="3">
+									<MudTextField T="string" Margin="Margin.Dense" Label="@LanguageService.T("Documents.QualityOperations.Filter.ModelVersion")" Value="@modelVersion" ValueChanged="@(v => modelVersion = v)" Immediate="true" Variant="Variant.Outlined" />
+								</MudItem>
+								<MudItem xs="12" sm="6" md="3">
+									<MudTextField T="string" Margin="Margin.Dense" Label="@LanguageService.T("Documents.QualityOperations.Filter.ConfigurationVersion")" Value="@configurationVersion" ValueChanged="@(v => configurationVersion = v)" Immediate="true" Variant="Variant.Outlined" />
+								</MudItem>
+								@if (IsBenchmarkMode)
+								{
+									<MudItem xs="12" sm="6" md="3">
+										<MudSelect T="DocumentBenchmarkMode" Margin="Margin.Dense" Label="@LanguageService.T("Documents.QualityOperations.Filter.Mode")" Value="@benchmarkMode" ValueChanged="@SetBenchmarkModeAsync" Variant="Variant.Outlined">
+											<MudSelectItem Value="@DocumentBenchmarkMode.Live">@LanguageService.T("Documents.QualityOperations.Mode.LiveOperations")</MudSelectItem>
+											<MudSelectItem Value="@DocumentBenchmarkMode.Offline">@LanguageService.T("Documents.QualityOperations.Mode.OfflineBenchmark")</MudSelectItem>
+										</MudSelect>
+									</MudItem>
+								}
+								<MudItem xs="12" sm="6" md="4">
+									<MudTextField T="string" Margin="Margin.Dense" Label="@LanguageService.T("Documents.QualityOperations.Filter.Cohort")" Value="@cohortKey" ValueChanged="@(v => cohortKey = v)" Immediate="true" Variant="Variant.Outlined" />
+								</MudItem>
+								<MudItem xs="12" sm="6" md="4">
+									<MudDatePicker Margin="Margin.Dense" Label="@LanguageService.T("Documents.QualityOperations.Filter.FromUtc")" Date="@fromUtc" DateChanged="@(v => fromUtc = v)" Variant="Variant.Outlined" />
+								</MudItem>
+								<MudItem xs="12" sm="6" md="4">
+									<MudDatePicker Margin="Margin.Dense" Label="@LanguageService.T("Documents.QualityOperations.Filter.ToUtc")" Date="@toUtc" DateChanged="@(v => toUtc = v)" Variant="Variant.Outlined" />
+								</MudItem>
+								<MudItem xs="12" sm="6" md="4">
+									<MudTextField T="string" Margin="Margin.Dense" Label="@LanguageService.T("Documents.QualityOperations.Filter.Provider")" Value="@provider" ValueChanged="@(v => provider = v)" Immediate="true" Variant="Variant.Outlined" />
+								</MudItem>
+							</MudGrid>
+							<MudStack Row="true" Justify="Justify.FlexEnd" Class="mt-2">
+								<MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@IsBusy" OnClick="@ApplyFiltersAsync">@LanguageService.T("Documents.Review.Refresh")</MudButton>
+							</MudStack>
+						</MudExpansionPanel>
+					</MudExpansionPanels>
+
+				</MudStack>
+			</MudPaper>
+
+			@if (IsBusy)
+			{
+				<MudProgressLinear Indeterminate="true" />
+			}
+
+			@if (!string.IsNullOrWhiteSpace(dashboardErrorKey))
+			{
+				<MudAlert Severity="Severity.Warning">@LanguageService.T(dashboardErrorKey)</MudAlert>
+			}
+
+			@{
+				var totalExtractions = automationMetrics?.Volume.TotalExtractions ?? 0;
+				var eligibleDocuments = automationMetrics?.Volume.EligibleForAutomationDenominator ?? 0;
+				var autoApprovedDocuments = automationMetrics?.Outcomes.AutoApprovedDocuments ?? 0;
+				var humanVerifiedDocuments = automationMetrics?.Outcomes.HumanVerifiedAutoApprovals ?? 0;
+				var eligiblePercentage = GetPercentage(eligibleDocuments, totalExtractions);
+				var autoApprovalPercentage = automationMetrics is null
+					? 0d
+					: GetPercentage(automationMetrics.Outcomes.AutoApprovalRate, 100m);
+				var humanVerificationPercentage = GetPercentage(humanVerifiedDocuments, autoApprovedDocuments);
+				var exceptionCount = (automationMetrics?.Exceptions.UnclassifiedDocuments ?? 0)
+					+ (automationMetrics?.Exceptions.FailedDocuments ?? 0)
+					+ (automationMetrics?.Exceptions.PendingReviewDocuments ?? 0);
+			}
+
+			@if (IsLiveOperationsMode)
+			{
+				<MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
+					<MudText Typo="Typo.h6">@LanguageService.T("Documents.QualityOperations.Automation.Metrics")</MudText>
+					<MudStack Row="true" Spacing="3" Wrap="Wrap.Wrap">
+						<MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="Color.Primary">@LanguageService.T("Documents.QualityOperations.Automation.Period"): @(automationMetrics?.Period.ToString() ?? "-")</MudChip>
+						<MudChip T="string" Size="Size.Small" Variant="Variant.Text">@FormatUtcDate(automationMetrics?.FromUtc) - @FormatUtcDate(automationMetrics?.ToUtc)</MudChip>
+					</MudStack>
+				</MudStack>
+
+				<MudGrid>
+				<MudItem xs="12" sm="6" md="3">
+					<MudPaper Elevation="0" Outlined="true" Class="pa-4" Style="border-top: 3px solid #5c6bc0;">
+						<MudText Typo="Typo.caption" Color="Color.Secondary">@LanguageService.T("Documents.QualityOperations.Automation.TotalExtractions")</MudText>
+						<MudText Typo="Typo.h4">@totalExtractions</MudText>
+						<MudText Typo="Typo.caption">@LanguageService.T("Documents.QualityOperations.Automation.HistoricalApprovalsDenominator"): @(automationMetrics?.Volume.HistoricalApprovalsDenominator.ToString() ?? "-")</MudText>
+					</MudPaper>
+				</MudItem>
+				<MudItem xs="12" sm="6" md="3">
+					<MudPaper Elevation="0" Outlined="true" Class="pa-4" Style="border-top: 3px solid #26a69a;">
+						<MudText Typo="Typo.caption" Color="Color.Secondary">@LanguageService.T("Documents.QualityOperations.Automation.Eligible")</MudText>
+						<MudText Typo="Typo.h4">@eligiblePercentage.ToString("0.0")%</MudText>
+						<MudProgressLinear Value="@eligiblePercentage" Color="Color.Success" Rounded="true" Size="Size.Medium" Class="mt-2" />
+						<MudText Typo="Typo.caption">@eligibleDocuments / @totalExtractions</MudText>
+					</MudPaper>
+				</MudItem>
+				<MudItem xs="12" sm="6" md="3">
+					<MudPaper Elevation="0" Outlined="true" Class="pa-4" Style="border-top: 3px solid #7e57c2;">
+						<MudText Typo="Typo.caption" Color="Color.Secondary">@LanguageService.T("Documents.QualityOperations.Automation.AutoApprovalRate")</MudText>
+						<MudText Typo="Typo.h4">@autoApprovalPercentage.ToString("0.0")%</MudText>
+						<MudProgressLinear Value="@autoApprovalPercentage" Color="Color.Secondary" Rounded="true" Size="Size.Medium" Class="mt-2" />
+						<MudText Typo="Typo.caption">@autoApprovedDocuments @LanguageService.T("Documents.QualityOperations.Automation.AutoApprovedDocuments")</MudText>
+					</MudPaper>
+				</MudItem>
+				<MudItem xs="12" sm="6" md="3">
+					<MudPaper Elevation="0" Outlined="true" Class="pa-4" Style="border-top: 3px solid #ef5350;">
+						<MudText Typo="Typo.caption" Color="Color.Secondary">@LanguageService.T("Documents.QualityOperations.Automation.Exceptions")</MudText>
+						<MudText Typo="Typo.h4">@exceptionCount</MudText>
+						<MudText Typo="Typo.caption">@LanguageService.T("Documents.QualityOperations.Automation.PendingReviewDocuments"): @(automationMetrics?.Exceptions.PendingReviewDocuments.ToString() ?? "-")</MudText>
+					</MudPaper>
+				</MudItem>
+
+				<MudItem xs="12" md="6">
+					<MudPaper Elevation="0" Outlined="true" Class="pa-4">
+						<MudStack Row="true" Justify="Justify.SpaceBetween">
+							<MudText Typo="Typo.h6">@LanguageService.T("Documents.QualityOperations.Automation.Outcomes")</MudText>
+							<MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined">@humanVerifiedDocuments / @autoApprovedDocuments</MudChip>
+						</MudStack>
+						<MudStack Spacing="3" Class="mt-4">
+							<MudStack Spacing="1">
+								<MudStack Row="true" Justify="Justify.SpaceBetween"><MudText Typo="Typo.body2">@LanguageService.T("Documents.QualityOperations.Automation.HumanVerifiedAutoApprovals")</MudText><MudText Typo="Typo.body2">@humanVerificationPercentage.ToString("0.0")%</MudText></MudStack>
+								<MudProgressLinear Value="@humanVerificationPercentage" Color="Color.Info" Rounded="true" Size="Size.Medium" />
+							</MudStack>
+							<MudStack Row="true" Justify="Justify.SpaceBetween"><MudText Typo="Typo.body2">@LanguageService.T("Documents.QualityOperations.Automation.Corrected")</MudText><MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Text">@(automationMetrics?.Outcomes.CorrectedAfterAutoApproval.ToString() ?? "-")</MudChip></MudStack>
+							<MudStack Row="true" Justify="Justify.SpaceBetween"><MudText Typo="Typo.body2">@LanguageService.T("Documents.QualityOperations.Automation.UnknownProvenanceApprovals")</MudText><MudChip T="string" Size="Size.Small" Variant="Variant.Text">@(automationMetrics?.Outcomes.UnknownProvenanceApprovals.ToString() ?? "-")</MudChip></MudStack>
+						</MudStack>
+					</MudPaper>
+				</MudItem>
+
+				<MudItem xs="12" md="6">
+					<MudPaper Elevation="0" Outlined="true" Class="pa-4">
+						<MudText Typo="Typo.h6">@LanguageService.T("Documents.QualityOperations.Automation.EffectivePolicy")</MudText>
+						<MudStack Spacing="2" Class="mt-3">
+							<MudStack Row="true" Justify="Justify.SpaceBetween"><MudText Typo="Typo.body2">@LanguageService.T("Documents.QualityOperations.Automation.PolicyVersion")</MudText><MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined">@(automationMetrics?.EffectivePolicy.PolicyVersion ?? "-")</MudChip></MudStack>
+							<MudStack Row="true" Justify="Justify.SpaceBetween"><MudText Typo="Typo.body2">@LanguageService.T("Documents.QualityOperations.Automation.LowConfidenceThreshold")</MudText><MudText Typo="Typo.body2">@FormatDecimal(automationMetrics?.EffectivePolicy.LowConfidenceThreshold ?? 0)</MudText></MudStack>
+							<MudStack Row="true" Justify="Justify.SpaceBetween"><MudText Typo="Typo.body2">@LanguageService.T("Documents.QualityOperations.Automation.RequireLowConfidenceConfirmation")</MudText><MudChip T="string" Size="Size.Small" Color="@(automationMetrics?.EffectivePolicy.RequireLowConfidenceConfirmation == true ? Color.Warning : Color.Default)" Variant="Variant.Text">@(automationMetrics?.EffectivePolicy.RequireLowConfidenceConfirmation.ToString() ?? "-")</MudChip></MudStack>
+							<MudStack Row="true" Justify="Justify.SpaceBetween"><MudText Typo="Typo.body2">@LanguageService.T("Documents.QualityOperations.Automation.MinimumHumanReviewsForLearning")</MudText><MudText Typo="Typo.body2">@(automationMetrics?.EffectivePolicy.MinimumHumanReviewsForLearning.ToString() ?? "-")</MudText></MudStack>
+						</MudStack>
+					</MudPaper>
+				</MudItem>
+
+				<MudItem xs="12" md="6">
+					@{
+						var readyCategories = automationMetrics?.CategoryReadiness.LearningCategoriesReady ?? 0;
+						var notReadyCategories = automationMetrics?.CategoryReadiness.LearningCategoriesNotReady ?? 0;
+						var onCategories = automationMetrics?.CategoryReadiness.OnCategories ?? 0;
+						var offCategories = automationMetrics?.CategoryReadiness.OffCategories ?? 0;
+						var readinessPercentage = GetPercentage(readyCategories, readyCategories + notReadyCategories);
+					}
+					<MudPaper Elevation="0" Outlined="true" Class="pa-4">
+						<MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
+							<MudText Typo="Typo.h6">@LanguageService.T("Documents.QualityOperations.Automation.CategoryReadiness")</MudText>
+							<MudText Typo="Typo.h5" Color="Color.Success">@readinessPercentage.ToString("0.0")%</MudText>
+						</MudStack>
+						<MudProgressLinear Value="@readinessPercentage" Color="Color.Success" Rounded="true" Size="Size.Medium" Class="mt-3" />
+						<MudText Typo="Typo.caption" Class="mt-2">@readyCategories / @notReadyCategories</MudText>
+						<MudGrid Spacing="2" Class="mt-2">
+							<MudItem xs="6"><MudText Typo="Typo.caption">@LanguageService.T("Documents.QualityOperations.Automation.OnCategories")</MudText><MudText Typo="Typo.h6">@onCategories</MudText></MudItem>
+							<MudItem xs="6"><MudText Typo="Typo.caption">@LanguageService.T("Documents.QualityOperations.Automation.LearningCategoriesReady")</MudText><MudText Typo="Typo.h6">@readyCategories</MudText></MudItem>
+							<MudItem xs="6"><MudText Typo="Typo.caption">@LanguageService.T("Documents.QualityOperations.Automation.LearningCategoriesNotReady")</MudText><MudText Typo="Typo.h6">@notReadyCategories</MudText></MudItem>
+							<MudItem xs="6"><MudText Typo="Typo.caption">@LanguageService.T("Documents.QualityOperations.Automation.OffCategories")</MudText><MudText Typo="Typo.h6">@offCategories</MudText></MudItem>
+						</MudGrid>
+					</MudPaper>
+				</MudItem>
+
+				<MudItem xs="12" md="6">
+					<MudPaper Elevation="0" Outlined="true" Class="pa-4">
+						<MudText Typo="Typo.h6">@LanguageService.T("Documents.QualityOperations.Automation.Exceptions")</MudText>
+						<MudSimpleTable Dense="true" Hover="true" Class="mt-3">
+							<tbody>
+								<tr><td>@LanguageService.T("Documents.QualityOperations.Automation.UnclassifiedDocuments")</td><td class="mud-text-align-right"><b>@(automationMetrics?.Exceptions.UnclassifiedDocuments.ToString() ?? "-")</b></td></tr>
+								<tr><td>@LanguageService.T("Documents.QualityOperations.Automation.FailedDocuments")</td><td class="mud-text-align-right"><b>@(automationMetrics?.Exceptions.FailedDocuments.ToString() ?? "-")</b></td></tr>
+								<tr><td>@LanguageService.T("Documents.QualityOperations.Automation.AnalysisIncompleteDocuments")</td><td class="mud-text-align-right"><b>@(automationMetrics?.Exceptions.AnalysisIncompleteDocuments.ToString() ?? "-")</b></td></tr>
+								<tr><td>@LanguageService.T("Documents.QualityOperations.Automation.AnalysisIncompatibleDocuments")</td><td class="mud-text-align-right"><b>@(automationMetrics?.Exceptions.AnalysisIncompatibleDocuments.ToString() ?? "-")</b></td></tr>
+								<tr><td>@LanguageService.T("Documents.QualityOperations.Automation.UnknownConfidenceDocuments")</td><td class="mud-text-align-right"><b>@(automationMetrics?.Exceptions.UnknownConfidenceDocuments.ToString() ?? "-")</b></td></tr>
+							</tbody>
+						</MudSimpleTable>
+					</MudPaper>
+				</MudItem>
+
+				<MudItem xs="12" md="6">
+					<MudPaper Elevation="0" Outlined="true" Class="pa-4">
+						<MudText Typo="Typo.h6">@LanguageService.T("Documents.QualityOperations.Automation.BlockReasons")</MudText>
+						@{
+							var rankedReasons = GetRankedBlockReasons(automationMetrics?.BlockReasons);
+							var largestReasonCount = rankedReasons.FirstOrDefault()?.DocumentCount ?? 0;
+						}
+						@if (rankedReasons.Count == 0)
+						{
+							<MudText Typo="Typo.body2" Class="mt-3">-</MudText>
+						}
+						else
+						{
+							<MudStack Spacing="3" Class="mt-3">
+								@for (var reasonIndex = 0; reasonIndex < rankedReasons.Count; reasonIndex++)
+								{
+									var reason = rankedReasons[reasonIndex];
+									var reasonPercentage = GetPercentage(reason.DocumentCount, largestReasonCount);
+									<MudStack Spacing="1">
+										<MudStack Row="true" Justify="Justify.SpaceBetween">
+											<MudText Typo="Typo.body2">@(reasonIndex + 1). @(string.IsNullOrWhiteSpace(reason.ReasonCode) ? "-" : reason.ReasonCode)</MudText>
+											<MudText Typo="Typo.body2"><b>@reason.DocumentCount</b></MudText>
+										</MudStack>
+										<MudProgressLinear Value="@reasonPercentage" Color="@(reasonIndex == 0 ? Color.Error : Color.Warning)" Rounded="true" Size="Size.Medium" />
+									</MudStack>
+								}
+							</MudStack>
+						}
+					</MudPaper>
+				</MudItem>
+
+				</MudGrid>
+			}
+
+			@if (IsBenchmarkMode)
+			{
+				<MudGrid>
+					@foreach (var metric in benchmarkRunDetail?.RunMetrics ?? [])
+					{
+						var metricPercentage = GetPercentage(metric.Numerator ?? 0, metric.Denominator ?? 0);
+						<MudItem xs="12" sm="6" md="3">
+							<MudPaper Elevation="0" Outlined="true" Class="pa-4" Style="border-top: 3px solid #5c6bc0;">
+								<MudText Typo="Typo.caption" Color="Color.Secondary">@metric.Title</MudText>
+								@if (IsMetricMissing(metric))
+								{
+									<MudText Typo="Typo.h5" Class="mt-2">@LanguageService.T("Documents.QualityOperations.NotMeasured")</MudText>
+								}
+								else
+								{
+									<MudText Typo="Typo.h5" Class="mt-2">@metric.Value@((string.IsNullOrWhiteSpace(metric.Unit) ? string.Empty : " " + metric.Unit))</MudText>
+									<MudProgressLinear Value="@metricPercentage" Color="Color.Primary" Rounded="true" Size="Size.Medium" Class="mt-2" />
+									<MudText Typo="Typo.caption">@metric.Numerator / @metric.Denominator</MudText>
+								}
+								<MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Text" Class="mt-2">@metric.State</MudChip>
+							</MudPaper>
+						</MudItem>
+					}
+				</MudGrid>
+
+				<MudGrid>
+				<MudItem xs="12" md="8">
+					<MudPaper Class="pa-4" Outlined="true">
+						<MudText Typo="Typo.h6">@LanguageService.T("Documents.QualityOperations.FamilyComparison")</MudText>
+						<MudTable Dense="true" Hover="true" Items="@(benchmarkRunDetail?.Families ?? [])">
+							<HeaderContent>
+								<MudTh>@LanguageService.T("Documents.QualityOperations.Family")</MudTh>
+								<MudTh>@LanguageService.T("Documents.QualityOperations.State")</MudTh>
+								<MudTh>@LanguageService.T("Documents.QualityOperations.SampleSize")</MudTh>
+								<MudTh>@LanguageService.T("Documents.QualityOperations.Metrics")</MudTh>
+							</HeaderContent>
+							<RowTemplate>
+								<MudTd DataLabel="Family">@context.DocumentFamilyName</MudTd>
+								<MudTd DataLabel="State">@context.State</MudTd>
+								<MudTd DataLabel="SampleSize">@context.SampleSize</MudTd>
+								<MudTd DataLabel="Metrics">@context.Metrics.Count</MudTd>
+							</RowTemplate>
+						</MudTable>
+					</MudPaper>
+				</MudItem>
+				<MudItem xs="12" md="4">
+					<MudPaper Class="pa-4" Outlined="true">
+						<MudText Typo="Typo.h6">@LanguageService.T("Documents.QualityOperations.ReleaseGate")</MudText>
+						<MudText Typo="Typo.caption">@releaseReadiness?.Decision</MudText>
+						<MudText Typo="Typo.caption">@LanguageService.T("Documents.QualityOperations.NotMeasured")</MudText>
+					</MudPaper>
+				</MudItem>
+			</MudGrid>
+
+					<MudPaper Class="pa-4" Outlined="true">
+						<MudText Typo="Typo.h6">@LanguageService.T("Documents.QualityOperations.PipelineAndErrors")</MudText>
+						<MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">
+							@LanguageService.T("Documents.Workspace.CapabilityUnavailable")
+						</MudAlert>
+					</MudPaper>
+				}
+			</MudStack>
+	</ChildContent>
+</PermissonGate>

@@ -1,0 +1,14 @@
+@page "/masterdata/translation/localization"
+@using Razor.Components.GenericGrid
+@using Razor.Components.Common
+@using DocumentNavi.Models.Masterdata.Localization
+@using Microsoft.AspNetCore.Authorization
+@attribute [Menu("Nav.Localization", Workspace = "Nav.Localization", WorkspaceOrder = 31, Order = 31, GroupOrder = 31)]
+@attribute [Authorize(Roles = "admin")]
+@inherits Base
+
+<PageTitle>@LanguageService.T("Localization.Title")</PageTitle>
+
+<h3>Localization Master List</h3>
+
+<GenericGrid TItem="ReadLocalization" ApiEndpoint="api/LocalizationEntry"  EnableColumnResizing="true" EnableColumnReordering="true" EnableInlineEdit="true" />

@@ -1,0 +1,379 @@
+@page "/crm/documents/optional-workflow"
+@page "/crm/documents/optional-workflow/{DocumentId:guid}"
+@using Microsoft.AspNetCore.Authorization
+@using Razor.Components.Common
+@using DocumentNavi.Models.Crm
+@attribute [Authorize(Roles = "admin")]
+@attribute [Menu("Nav.DocumentOptionalWorkflow", Workspace = "Nav.Documents", WorkspaceOrder = 34, Icon = Icons.Material.Filled.AccountTree, Order = 34, GroupOrder = 20)]
+@inherits Base
+
+<PageTitle>@LanguageService.T("Nav.DocumentOptionalWorkflow")</PageTitle>
+
+<PermissionGatePanel HasAccess="@CanAccessWorkflow"
+					 DeniedMessage="@LanguageService.T("Documents.Error.Authorization")">
+		<MudPaper Class="pa-4">
+			<MudStack Spacing="2">
+				<MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
+					<MudText Typo="Typo.h4">@LanguageService.T("Nav.DocumentOptionalWorkflow")</MudText>
+					<MudChip T="string" Color="Color.Info">@LanguageService.T("Documents.OptionalWorkflow.OptionalFlow")</MudChip>
+				</MudStack>
+
+				<MudText Typo="Typo.body2">@LanguageService.T("Documents.OptionalWorkflow.Description")</MudText>
+
+				<MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1" Wrap="Wrap.Wrap">
+					<MudTextField T="string"
+								  Label="@LanguageService.T("Documents.Overview.Filters.Search")"
+								  Placeholder="@LanguageService.T("Documents.Overview.Filters.Search")"
+								  Value="@workflowSearchText"
+								  ValueChanged="OnWorkflowSearchChanged"
+								  Immediate="true"
+								  Variant="Variant.Outlined"
+								  Adornment="Adornment.Start"
+								  AdornmentIcon="@Icons.Material.Filled.Search" />
+					<MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(!CanSearchWorkflow)" OnClick="SearchWorkflowAsync">@LanguageService.T("Documents.Review.Refresh")</MudButton>
+				</MudStack>
+
+				@if (searchingWorkflow)
+				{
+					<MudProgressLinear Indeterminate="true" />
+				}
+				else if (!string.IsNullOrWhiteSpace(workflowSearchError))
+				{
+					<MudAlert Severity="Severity.Warning">@workflowSearchError</MudAlert>
+				}
+				else if (workflowResults.Count > 0)
+				{
+					<MudStack Spacing="1">
+						<MudText Typo="Typo.subtitle2">@LanguageService.T("Documents.OptionalWorkflow.Open")</MudText>
+						<MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap" Class="document-review-classification-chip-row">
+							@foreach (var result in workflowResults)
+							{
+								<MudChip T="Guid"
+										 Value="@result.DocumentId"
+										 OnClick="@(() => SelectWorkflowDocumentAsync(result.DocumentId))"
+										 Variant="@(DocumentId == result.DocumentId ? Variant.Filled : Variant.Outlined)"
+										 Color="Color.Primary">
+									@result.Title
+								</MudChip>
+							}
+						</MudStack>
+					</MudStack>
+				}
+
+				@if (!string.IsNullOrWhiteSpace(workflowError))
+				{
+					<MudAlert Severity="Severity.Error">@workflowError</MudAlert>
+				}
+
+				@if (loadingAcceptedExtraction)
+				{
+					<MudProgressLinear Indeterminate="true" />
+				}
+
+				@if (acceptedExtraction is not null)
+				{
+					<MudPaper Outlined="true" Class="pa-3">
+						<MudStack Spacing="2">
+							<MudStack Row="true" Class="document-review-classification-chip-row">
+								<MudChip T="string" Color="Color.Success">@LanguageService.T("Documents.OptionalWorkflow.Lifecycle.ExtractionAccepted")</MudChip>
+								<MudChip T="string" Color="@(HasBusinessReadiness ? Color.Success : Color.Warning)">@LanguageService.T(HasBusinessReadiness ? "Documents.OptionalWorkflow.Lifecycle.BusinessReady" : "Documents.OptionalWorkflow.Lifecycle.BusinessPending")</MudChip>
+								<MudChip T="string" Color="@(HasApprovedInvoiceCandidate ? Color.Success : Color.Default)">@LanguageService.T(HasApprovedInvoiceCandidate ? "Documents.OptionalWorkflow.Lifecycle.InvoiceApproved" : "Documents.OptionalWorkflow.Lifecycle.InvoiceNotApproved")</MudChip>
+							</MudStack>
+							<MudButton Href="@($"/crm/documents/cases-relationships/{DocumentId}")"
+									   Variant="Variant.Outlined"
+									   StartIcon="@Icons.Material.Filled.AccountTree">
+								@LanguageService.T("Nav.DocumentCasesRelationships")
+							</MudButton>
+						</MudStack>
+					</MudPaper>
+
+					<MudTabs ActivePanelIndex="@currentStep" ActivePanelIndexChanged="GoToStep" KeepPanelsAlive="true" Rounded="true" Elevation="0">
+						<MudTabPanel Text="@LanguageService.T("Documents.OptionalWorkflow.Step.Context")">
+							<MudGrid>
+								<MudItem xs="12" md="4">
+									<MudText Typo="Typo.caption">@LanguageService.T("Documents.ReleasedData.Category")</MudText>
+									<MudText Typo="Typo.body1">@(acceptedExtraction.SuggestedCategoryName ?? "-")</MudText>
+								</MudItem>
+								<MudItem xs="12" md="4">
+									<MudText Typo="Typo.caption">@LanguageService.T("Documents.ReleasedData.Run")</MudText>
+									<MudText Typo="Typo.body1">@acceptedExtraction.RunNumber</MudText>
+								</MudItem>
+								<MudItem xs="12" md="4">
+									<MudText Typo="Typo.caption">@LanguageService.T("Documents.Review.Source.ContentVersion")</MudText>
+									<MudText Typo="Typo.body1">@(string.IsNullOrWhiteSpace(acceptedExtraction.SourceContentVersion) ? "-" : acceptedExtraction.SourceContentVersion)</MudText>
+								</MudItem>
+								<MudItem xs="12" md="4">
+									<MudText Typo="Typo.caption">@LanguageService.T("Documents.ReleasedData.Amount")</MudText>
+									<MudText Typo="Typo.body1">@(acceptedExtraction.TotalAmount is { } amount ? $"{amount} {acceptedExtraction.Currency}" : "-")</MudText>
+								</MudItem>
+								<MudItem xs="12" md="4">
+									<MudText Typo="Typo.caption">@LanguageService.T("Documents.OptionalWorkflow.MonetaryStatus")</MudText>
+									<MudText Typo="Typo.body1">@LanguageService.T($"Documents.Review.AccountingValueStatus.{acceptedExtraction.AccountingValueStatus}")</MudText>
+								</MudItem>
+								<MudItem xs="12" md="4">
+									<MudText Typo="Typo.caption">@LanguageService.T("Documents.OptionalWorkflow.Classification")</MudText>
+									<MudText Typo="Typo.body1">@LanguageService.T($"Documents.Review.Classification.{acceptedExtraction.ClassificationOutcome}")</MudText>
+								</MudItem>
+							</MudGrid>
+							@if (acceptedExtraction.MonetaryReasonCodes.Count > 0)
+							{
+								<MudStack Spacing="0" Class="mt-2">
+									@foreach (var reason in acceptedExtraction.MonetaryReasonCodes)
+									{
+										<MudText Typo="Typo.caption">@reason</MudText>
+									}
+								</MudStack>
+							}
+						</MudTabPanel>
+
+						<MudTabPanel Text="@LanguageService.T("Documents.OptionalWorkflow.Step.Parties")">
+							<MudStack Spacing="1">
+								<MudStack Row="true" Spacing="1">
+									<MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="@(partyMatchesLoading || busy || DocumentId == Guid.Empty)" OnClick="RefreshPartyMatchesAsync">@LanguageService.T("Documents.Review.Refresh")</MudButton>
+								</MudStack>
+
+								@if (partyMatchesLoading)
+								{
+									<MudProgressLinear Indeterminate="true" />
+								}
+								else if (!string.IsNullOrWhiteSpace(partyMatchesError))
+								{
+									<MudAlert Severity="Severity.Error">@partyMatchesError</MudAlert>
+								}
+								else
+								{
+									<MudText Typo="Typo.subtitle2">@LanguageService.T("Documents.OptionalWorkflow.Parties.Matches")</MudText>
+									@if (PartyCandidates.Count == 0)
+									{
+										<MudAlert Severity="Severity.Info">@LanguageService.T("Documents.Review.PartyMatches.Empty")</MudAlert>
+									}
+									else
+									{
+										@foreach (var match in PartyCandidates)
+										{
+											<MudPaper Outlined="true" Class="pa-3 mb-2">
+												<MudStack Spacing="1">
+													<MudStack Row="true" AlignItems="AlignItems.Center" Class="document-review-classification-chip-row">
+														<MudChip T="string" Color="@PartyStatusColor(match.Status)">@PartyStatusText(match.Status)</MudChip>
+														<MudChip T="string">@PartyRoleText(match.Role)</MudChip>
+														@if (!string.IsNullOrWhiteSpace(match.CustomerDisplayName))
+														{
+															<MudChip T="string" Color="Color.Primary">@match.CustomerDisplayName</MudChip>
+														}
+													</MudStack>
+													@if (PartyExplanationText(match.ExplanationCode) is { } explanation)
+													{
+														<MudText Typo="Typo.body2">@explanation</MudText>
+													}
+													@if (match.HasConflictingIdentifiers)
+													{
+														<MudAlert Severity="Severity.Warning" Dense="true">@LanguageService.T("Documents.Review.PartyMatches.ConflictingIdentifiers")</MudAlert>
+													}
+													@if (match.HasDuplicateEvidence)
+													{
+														<MudAlert Severity="Severity.Warning" Dense="true">@LanguageService.T("Documents.Review.PartyMatches.DuplicateEvidence")</MudAlert>
+													}
+													@if (match.Evidence.Count > 0)
+													{
+														<MudStack Spacing="0">
+															@foreach (var evidence in match.Evidence)
+															{
+																<MudText Typo="Typo.caption">@PartyEvidenceKindText(evidence.IdentifierKind): @(string.IsNullOrWhiteSpace(evidence.NormalizedValue) ? evidence.RawValue : evidence.NormalizedValue) (@(string.IsNullOrWhiteSpace(evidence.FieldPath) ? "-" : evidence.FieldPath))</MudText>
+															}
+														</MudStack>
+													}
+													<MudStack Row="true" Spacing="1">
+														<MudButton Variant="Variant.Outlined" Color="Color.Success" Disabled="@(!CanReviewPartyMatches || IsPartyConfirmed(match))" OnClick="@(() => ConfirmPartyMatchAsync(match))">@LanguageService.T("Documents.Review.PartyMatches.Confirm")</MudButton>
+														<MudButton Variant="Variant.Outlined" Color="Color.Error" Disabled="@(!CanReviewPartyMatches || IsPartyRejected(match))" OnClick="@(() => RejectPartyMatchAsync(match))">@LanguageService.T("Documents.Review.PartyMatches.Reject")</MudButton>
+														<MudButton Variant="Variant.Outlined" Color="Color.Default" Disabled="@(!CanReviewPartyMatches || IsPartyRejected(match))" OnClick="@(() => NoMatchPartyAsync(match))">@LanguageService.T("Documents.OptionalWorkflow.Parties.NoMatch")</MudButton>
+													</MudStack>
+												</MudStack>
+											</MudPaper>
+										}
+									}
+
+									<MudDivider Class="my-2" />
+									<MudText Typo="Typo.subtitle2">@LanguageService.T("Documents.OptionalWorkflow.Parties.NewCustomerProposals")</MudText>
+									@if (PartyNewCustomerProposals.Count == 0)
+									{
+										<MudAlert Severity="Severity.Info">@LanguageService.T("Documents.OptionalWorkflow.Parties.NewCustomerProposals.Empty")</MudAlert>
+									}
+									else
+									{
+										@foreach (var proposal in PartyNewCustomerProposals)
+										{
+											<MudPaper Outlined="true" Class="pa-3 mb-2">
+												<MudStack Spacing="1">
+													<MudStack Row="true" AlignItems="AlignItems.Center" Class="document-review-classification-chip-row">
+														<MudChip T="string" Color="@PartyStatusColor(proposal.Status)">@PartyStatusText(proposal.Status)</MudChip>
+														<MudChip T="string">@PartyRoleText(proposal.Role)</MudChip>
+														<MudChip T="string" Color="Color.Warning">@LanguageService.T("Documents.OptionalWorkflow.Parties.NewCustomer")</MudChip>
+													</MudStack>
+													@if (PartyExplanationText(proposal.ExplanationCode) is { } proposalExplanation)
+													{
+														<MudText Typo="Typo.body2">@proposalExplanation</MudText>
+													}
+													@if (proposal.Evidence.Count > 0)
+													{
+														<MudStack Spacing="0">
+															@foreach (var evidence in proposal.Evidence)
+															{
+																<MudText Typo="Typo.caption">@PartyEvidenceKindText(evidence.IdentifierKind): @(string.IsNullOrWhiteSpace(evidence.NormalizedValue) ? evidence.RawValue : evidence.NormalizedValue) (@(string.IsNullOrWhiteSpace(evidence.FieldPath) ? "-" : evidence.FieldPath))</MudText>
+															}
+														</MudStack>
+													}
+													<MudGrid>
+														<MudItem xs="12" md="4"><MudNumericField T="int?" Value="@GetNewCustomerDraft(proposal).CustomerNumber" ValueChanged="@(v => GetNewCustomerDraft(proposal).CustomerNumber = v)" Label="@LanguageService.T("Documents.OptionalWorkflow.Parties.NewCustomer.CustomerNumber")" Disabled="@(!CanReviewPartyMatches || IsSubmittingNewCustomerProposal(proposal))" Immediate="true" /></MudItem>
+														<MudItem xs="12" md="4"><MudTextField T="string" Value="@GetNewCustomerDraft(proposal).Title" ValueChanged="@(v => GetNewCustomerDraft(proposal).Title = v ?? string.Empty)" Label="@LanguageService.T("Documents.OptionalWorkflow.Parties.NewCustomer.Title")" Disabled="@(!CanReviewPartyMatches || IsSubmittingNewCustomerProposal(proposal))" Immediate="true" /></MudItem>
+														<MudItem xs="12" md="4"><MudTextField T="string" Value="@GetNewCustomerDraft(proposal).CompanyName" ValueChanged="@(v => GetNewCustomerDraft(proposal).CompanyName = v)" Label="@LanguageService.T("Documents.OptionalWorkflow.Parties.NewCustomer.CompanyName")" Disabled="@(!CanReviewPartyMatches || IsSubmittingNewCustomerProposal(proposal))" Immediate="true" /></MudItem>
+														<MudItem xs="12" md="4"><MudTextField T="string" Value="@GetNewCustomerDraft(proposal).FamilyName" ValueChanged="@(v => GetNewCustomerDraft(proposal).FamilyName = v ?? string.Empty)" Label="@LanguageService.T("Documents.OptionalWorkflow.Parties.NewCustomer.FamilyName")" Disabled="@(!CanReviewPartyMatches || IsSubmittingNewCustomerProposal(proposal))" Immediate="true" /></MudItem>
+														<MudItem xs="12" md="4"><MudTextField T="string" Value="@GetNewCustomerDraft(proposal).GivenName" ValueChanged="@(v => GetNewCustomerDraft(proposal).GivenName = v ?? string.Empty)" Label="@LanguageService.T("Documents.OptionalWorkflow.Parties.NewCustomer.GivenName")" Disabled="@(!CanReviewPartyMatches || IsSubmittingNewCustomerProposal(proposal))" Immediate="true" /></MudItem>
+														<MudItem xs="12" md="4"><MudTextField T="string" Value="@GetNewCustomerDraft(proposal).Iban" ValueChanged="@(v => GetNewCustomerDraft(proposal).Iban = v)" Label="@LanguageService.T("Documents.OptionalWorkflow.Parties.NewCustomer.Iban")" Disabled="@(!CanReviewPartyMatches || IsSubmittingNewCustomerProposal(proposal))" Immediate="true" /></MudItem>
+														<MudItem xs="12" md="4"><MudTextField T="string" Value="@GetNewCustomerDraft(proposal).VatId" ValueChanged="@(v => GetNewCustomerDraft(proposal).VatId = v)" Label="@LanguageService.T("Documents.OptionalWorkflow.Parties.NewCustomer.VatId")" Disabled="@(!CanReviewPartyMatches || IsSubmittingNewCustomerProposal(proposal))" Immediate="true" /></MudItem>
+														<MudItem xs="12" md="4"><MudTextField T="string" Value="@GetNewCustomerDraft(proposal).PaymodeId" ValueChanged="@(v => GetNewCustomerDraft(proposal).PaymodeId = v)" Label="@LanguageService.T("Documents.OptionalWorkflow.Parties.NewCustomer.PaymodeId")" Disabled="@(!CanReviewPartyMatches || IsSubmittingNewCustomerProposal(proposal))" Immediate="true" /></MudItem>
+														<MudItem xs="12" md="4"><MudTextField T="string" Value="@GetNewCustomerDraft(proposal).LimitId" ValueChanged="@(v => GetNewCustomerDraft(proposal).LimitId = v)" Label="@LanguageService.T("Documents.OptionalWorkflow.Parties.NewCustomer.LimitId")" Disabled="@(!CanReviewPartyMatches || IsSubmittingNewCustomerProposal(proposal))" Immediate="true" /></MudItem>
+														<MudItem xs="12"><MudTextField T="string" Value="@GetNewCustomerDraft(proposal).Description" ValueChanged="@(v => GetNewCustomerDraft(proposal).Description = v ?? string.Empty)" Label="@LanguageService.T("Documents.OptionalWorkflow.Parties.NewCustomer.Description")" Disabled="@(!CanReviewPartyMatches || IsSubmittingNewCustomerProposal(proposal))" Immediate="true" Lines="2" /></MudItem>
+													</MudGrid>
+													<MudButton Variant="Variant.Filled"
+															  Color="Color.Primary"
+															  Disabled="@(!CanReviewPartyMatches || IsSubmittingNewCustomerProposal(proposal))"
+															  OnClick="@(() => SubmitNewCustomerProposalAsync(proposal))">
+														@LanguageService.T("Documents.OptionalWorkflow.Parties.NewCustomer.Submit")
+													</MudButton>
+												</MudStack>
+											</MudPaper>
+										}
+									}
+								}
+							</MudStack>
+						</MudTabPanel>
+
+						<MudTabPanel Text="@LanguageService.T("Documents.OptionalWorkflow.Step.InvoiceCandidate")">
+							<MudStack Spacing="1">
+								<MudStack Row="true" Spacing="1">
+									<MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="@(!CanCreateInvoiceCandidate)" OnClick="CreateOrRetryInvoiceCandidateAsync">@LanguageService.T("Documents.Review.InvoiceCandidates.CreateOrRetry")</MudButton>
+									<MudButton Variant="Variant.Outlined" Color="Color.Warning" Disabled="@(!CanReconcileInvoiceCandidate)" OnClick="ReconcileInvoiceCandidateAsync">@LanguageService.T("Documents.Review.InvoiceCandidates.Reconcile")</MudButton>
+									<MudButton Variant="Variant.Outlined" Color="Color.Success" Disabled="@(!CanReviewInvoiceCandidate)" OnClick="ReviewInvoiceCandidateAsync">@LanguageService.T("Documents.Review.InvoiceCandidates.Review")</MudButton>
+								</MudStack>
+
+								@if (invoiceCandidatesLoading)
+								{
+									<MudProgressLinear Indeterminate="true" />
+								}
+								else if (!string.IsNullOrWhiteSpace(invoiceCandidatesError))
+								{
+									<MudAlert Severity="Severity.Error">@invoiceCandidatesError</MudAlert>
+								}
+								else if (invoiceCandidates.Count == 0)
+								{
+									<MudAlert Severity="Severity.Info">@LanguageService.T("Documents.Review.InvoiceCandidates.Empty")</MudAlert>
+								}
+								else
+								{
+									<MudStack Row="true" Class="document-review-classification-chip-row">
+										@foreach (var candidate in invoiceCandidates)
+										{
+											<MudChip T="Guid" Value="@candidate.Id" OnClick="@(() => SelectInvoiceCandidate(candidate.Id))"
+													 Variant="@(CurrentInvoiceCandidate?.Id == candidate.Id ? Variant.Filled : Variant.Outlined)"
+													 Color="@InvoiceCandidateStatusColor(candidate.Status)">
+												@candidate.Id · @InvoiceCandidateStatusText(candidate.Status)
+											</MudChip>
+										}
+									</MudStack>
+
+									@if (CurrentInvoiceCandidate is { } currentCandidate)
+									{
+										@if (currentCandidate.RequiresSourceReconciliation)
+										{
+											<MudAlert Severity="Severity.Warning" Dense="true">@LanguageService.T("Documents.Review.InvoiceCandidates.RequiresReconciliation")</MudAlert>
+										}
+
+										<MudGrid>
+											<MudItem xs="12" md="3"><MudTextField T="string" Value="@invoiceCandidateEdit.InvoiceNumber" ValueChanged="@(v => invoiceCandidateEdit.InvoiceNumber = v)" Label="@LanguageService.T("Documents.Review.InvoiceCandidates.InvoiceNumber")" Disabled="@IsWorkflowInputDisabled" Immediate="true" /></MudItem>
+											<MudItem xs="12" md="3"><MudTextField T="DateOnly?" Value="@invoiceCandidateEdit.InvoiceDate" ValueChanged="@(v => invoiceCandidateEdit.InvoiceDate = v)" Label="@LanguageService.T("Documents.Review.InvoiceCandidates.InvoiceDate")" Disabled="@IsWorkflowInputDisabled" Immediate="true" /></MudItem>
+											<MudItem xs="12" md="3"><MudTextField T="DateOnly?" Value="@invoiceCandidateEdit.DueDate" ValueChanged="@(v => invoiceCandidateEdit.DueDate = v)" Label="@LanguageService.T("Documents.Review.InvoiceCandidates.DueDate")" Disabled="@IsWorkflowInputDisabled" Immediate="true" /></MudItem>
+											<MudItem xs="12" md="3"><MudTextField T="string" Value="@invoiceCandidateEdit.Currency" ValueChanged="@(v => invoiceCandidateEdit.Currency = v)" Label="@LanguageService.T("Documents.Review.InvoiceCandidates.Currency")" Disabled="@IsWorkflowInputDisabled" Immediate="true" /></MudItem>
+											<MudItem xs="12" md="4"><MudTextField T="decimal?" Value="@invoiceCandidateEdit.NetAmount" ValueChanged="@(v => invoiceCandidateEdit.NetAmount = v)" Label="@LanguageService.T("Documents.Review.InvoiceCandidates.NetAmount")" Disabled="@IsWorkflowInputDisabled" Immediate="true" /></MudItem>
+											<MudItem xs="12" md="4"><MudTextField T="decimal?" Value="@invoiceCandidateEdit.TaxAmount" ValueChanged="@(v => invoiceCandidateEdit.TaxAmount = v)" Label="@LanguageService.T("Documents.Review.InvoiceCandidates.TaxAmount")" Disabled="@IsWorkflowInputDisabled" Immediate="true" /></MudItem>
+											<MudItem xs="12" md="4"><MudTextField T="decimal?" Value="@invoiceCandidateEdit.GrossAmount" ValueChanged="@(v => invoiceCandidateEdit.GrossAmount = v)" Label="@LanguageService.T("Documents.Review.InvoiceCandidates.GrossAmount")" Disabled="@IsWorkflowInputDisabled" Immediate="true" /></MudItem>
+										</MudGrid>
+
+										@if (currentCandidate.ReasonCodes.Count > 0)
+										{
+											<MudPaper Outlined="true" Class="pa-2">
+												<MudStack Spacing="0">
+													@foreach (var reason in currentCandidate.ReasonCodes)
+													{
+														<MudText Typo="Typo.caption">@InvoiceCandidateReasonText(reason) (@reason)</MudText>
+													}
+												</MudStack>
+											</MudPaper>
+										}
+
+										@if (currentCandidate.TaxBreakdowns.Count > 0)
+										{
+											<MudSimpleTable Dense="true" Hover="true">
+												<thead>
+													<tr>
+														<th>@LanguageService.T("Documents.Review.InvoiceCandidates.TaxCategory")</th>
+														<th>@LanguageService.T("Documents.Review.InvoiceCandidates.TaxRate")</th>
+														<th>@LanguageService.T("Documents.Review.InvoiceCandidates.NetAmount")</th>
+														<th>@LanguageService.T("Documents.Review.InvoiceCandidates.TaxAmount")</th>
+														<th>@LanguageService.T("Documents.Review.InvoiceCandidates.GrossAmount")</th>
+													</tr>
+												</thead>
+												<tbody>
+													@foreach (var tax in currentCandidate.TaxBreakdowns)
+													{
+														<tr>
+															<td>@(string.IsNullOrWhiteSpace(tax.Category) ? "-" : tax.Category)</td>
+															<td>@tax.TaxRatePercent</td>
+															<td>@tax.NetAmount</td>
+															<td>@tax.TaxAmount</td>
+															<td>@tax.GrossAmount</td>
+														</tr>
+													}
+												</tbody>
+											</MudSimpleTable>
+										}
+
+										@if (currentCandidate.Lines.Count > 0)
+										{
+											<MudSimpleTable Dense="true" Hover="true">
+												<thead>
+													<tr>
+														<th>#</th>
+														<th>@LanguageService.T("Documents.Review.InvoiceCandidates.Description")</th>
+														<th>@LanguageService.T("Documents.Review.InvoiceCandidates.NetAmount")</th>
+														<th>@LanguageService.T("Documents.Review.InvoiceCandidates.TaxAmount")</th>
+														<th>@LanguageService.T("Documents.Review.InvoiceCandidates.GrossAmount")</th>
+													</tr>
+												</thead>
+												<tbody>
+													@foreach (var line in currentCandidate.Lines)
+													{
+														<tr>
+															<td>@line.Position</td>
+															<td>@line.Description</td>
+															<td>@line.NetAmount</td>
+															<td>@line.TaxAmount</td>
+															<td>@line.GrossAmount</td>
+														</tr>
+													}
+												</tbody>
+											</MudSimpleTable>
+										}
+									}
+								}
+							</MudStack>
+						</MudTabPanel>
+					</MudTabs>
+
+					<MudStack Row="true" Spacing="1" Justify="Justify.FlexEnd">
+						<MudButton Variant="Variant.Text" Color="Color.Primary" Disabled="@(currentStep <= 0)" OnClick="PreviousStep">@LanguageService.T("Documents.OptionalWorkflow.Actions.Back")</MudButton>
+						<MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(currentStep >= 2)" OnClick="NextStep">@LanguageService.T("Documents.OptionalWorkflow.Actions.Next")</MudButton>
+					</MudStack>
+				}
+			</MudStack>
+		</MudPaper>
+</PermissionGatePanel>

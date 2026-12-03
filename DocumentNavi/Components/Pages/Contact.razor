@@ -1,0 +1,89 @@
+@page "/contact"
+@using Razor.Components.Common
+@using Microsoft.AspNetCore.Authorization
+@attribute [Menu("Nav.Contact", Order = 60)]
+@attribute [AllowAnonymous]
+@inherits Base
+
+<PageTitle>@LanguageService.T("Contact.Title")</PageTitle>
+
+<section class="lily-section">
+    <h1>@LanguageService.T("Contact.Heading")</h1>
+    <div class="lily-contact-grid">
+        <div class="lily-contact-form">
+            <h2>@LanguageService.T("Contact.Form.Title")</h2>
+            <EditForm Model="contactModel" OnValidSubmit="HandleSubmit" FormName="contactForm">
+                <DataAnnotationsValidator />
+                <div class="lily-form-group">
+                    <MudTextField @bind-Value="contactModel.Name" Placeholder='@LanguageService.T("Contact.Form.Name")' Variant="Variant.Outlined" FullWidth="true" Class="lily-input" />
+                </div>
+                <div class="lily-form-group">
+                    <MudTextField @bind-Value="contactModel.Email" Placeholder='@LanguageService.T("Contact.Form.Email")' Variant="Variant.Outlined" FullWidth="true" Class="lily-input" />
+                </div>
+                <div class="lily-form-group">
+                    <MudTextField @bind-Value="contactModel.Phone" Placeholder='@LanguageService.T("Contact.Form.Phone")' Variant="Variant.Outlined" FullWidth="true" Class="lily-input" />
+                </div>
+                <div class="lily-form-group">
+                    <MudTextField @bind-Value="contactModel.Message" Placeholder='@LanguageService.T("Contact.Form.Message")' Variant="Variant.Outlined" FullWidth="true" Class="lily-input" Lines="5" />
+                </div>
+                @if (submitted)
+                {
+                    <div class="lily-success-message">@LanguageService.T("Contact.Form.Success")</div>
+                }
+                <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" Class="lily-submit-btn lily-mud-button">@LanguageService.T("Contact.Form.Submit")</MudButton>
+            </EditForm>
+        </div>
+
+        <div class="lily-contact-info">
+            <h2>@LanguageService.T("Contact.Info.Title")</h2>
+            <div class="lily-card">
+                <div class="lily-card-body">
+                    <div class="lily-contact-detail">
+                        <p><strong>@LanguageService.T("Contact.Info.Address")</strong></p>
+                        <p>LilyMassage<br />Musterstraße 12<br />12345 Musterstadt</p>
+                    </div>
+                    <div class="lily-contact-detail">
+                        <p><strong>@LanguageService.T("Contact.Info.Phone")</strong></p>
+                        <p><a href="tel:+491234567890">+49 123 456 7890</a></p>
+                    </div>
+                    <div class="lily-contact-detail">
+                        <p><strong>@LanguageService.T("Contact.Info.Email")</strong></p>
+                        <p><a href="mailto:info@lilymassage.de">info@lilymassage.de</a></p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="lily-card" style="margin-top:1rem;">
+                <div class="lily-card-body">
+                    <h3>@LanguageService.T("Contact.Hours.Title")</h3>
+                    <table class="lily-hours-table">
+                        <tr><td>@LanguageService.T("Contact.Hours.Weekday")</td><td>09:00 – 19:00</td></tr>
+                        <tr><td>@LanguageService.T("Contact.Hours.Saturday")</td><td>10:00 – 16:00</td></tr>
+                        <tr><td>@LanguageService.T("Contact.Hours.Sunday")</td><td>@LanguageService.T("Contact.Hours.Closed")</td></tr>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+@code {
+    private ContactModel contactModel = new();
+    private bool submitted;
+
+    private void HandleSubmit()
+    {
+        submitted = true;
+        contactModel = new();
+    }
+
+    private sealed class ContactModel
+    {
+        public string Name { get; set; } = string.Empty;
+        public string Email { get; set; } = string.Empty;
+        public string Phone { get; set; } = string.Empty;
+        public string Message { get; set; } = string.Empty;
+    }
+}
+
+

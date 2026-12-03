@@ -1,0 +1,371 @@
+@page "/crm/documents/cases-relationships"
+@page "/crm/documents/cases-relationships/{DocumentId:guid}"
+@namespace DocumentNavi.Components.Pages.Crm.DocumentAi
+@using Microsoft.AspNetCore.Authorization
+@using Razor.Components.Common
+@attribute [Authorize(Roles = "admin")]
+@attribute [Menu("Nav.DocumentCasesRelationships", Workspace = "Nav.Documents", WorkspaceOrder = 35, Icon = Icons.Material.Filled.AccountTree, Order = 35, GroupOrder = 20)]
+@inherits Base
+
+<PageTitle>@LanguageService.T("Nav.DocumentCasesRelationships")</PageTitle>
+
+<PermissionGatePanel HasAccess="@CanAccessWorkflow"
+					 DeniedMessage="@LanguageService.T("Documents.Error.Authorization")">
+		<MudPaper Class="pa-4">
+			<MudStack Spacing="2">
+				<MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
+					<MudText Typo="Typo.h4">@LanguageService.T("Nav.DocumentCasesRelationships")</MudText>
+					<MudChip T="string" Color="Color.Info">@LanguageService.T("Documents.Relationships.Title")</MudChip>
+				</MudStack>
+
+				<MudText Typo="Typo.body2">@LanguageService.T("Documents.OptionalWorkflow.Description")</MudText>
+
+				<MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1" Wrap="Wrap.Wrap">
+					<MudTextField T="string"
+								  Label="@LanguageService.T("Documents.Overview.Filters.Search")"
+								  Placeholder="@LanguageService.T("Documents.Overview.Filters.Search")"
+								  Value="@searchText"
+								  ValueChanged="OnSearchTextChanged"
+								  Immediate="true"
+								  Variant="Variant.Outlined"
+								  Adornment="Adornment.Start"
+								  AdornmentIcon="@Icons.Material.Filled.Search" />
+					<MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(!CanSearch)" OnClick="SearchDocumentsAsync">@LanguageService.T("Documents.Review.Refresh")</MudButton>
+				</MudStack>
+
+				@if (searching)
+				{
+					<MudProgressLinear Indeterminate="true" />
+				}
+				else if (!string.IsNullOrWhiteSpace(searchError))
+				{
+					<MudAlert Severity="Severity.Warning">@searchError</MudAlert>
+				}
+				else if (searchResults.Count > 0)
+				{
+					<MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap" Class="document-review-classification-chip-row">
+						@foreach (var result in searchResults)
+						{
+							<MudChip T="Guid"
+									 Value="@result.DocumentId"
+									 OnClick="@(() => SelectDocumentAsync(result.DocumentId))"
+									 Variant="@(DocumentId == result.DocumentId ? Variant.Filled : Variant.Outlined)"
+									 Color="Color.Primary">
+								@result.Title
+							</MudChip>
+						}
+					</MudStack>
+				}
+
+				@if (!string.IsNullOrWhiteSpace(errorMessage))
+				{
+					<MudAlert Severity="Severity.Error">@errorMessage</MudAlert>
+				}
+
+				@if (loading)
+				{
+					<MudProgressLinear Indeterminate="true" />
+				}
+
+				@if (hasSelection)
+				{
+					<MudGrid>
+						<MudItem xs="12" md="8">
+							<MudPaper Outlined="true" Class="pa-3">
+								<MudText Typo="Typo.subtitle2">@LanguageService.T("Documents.Relationships.Relationships")</MudText>
+								@if (relationships.Count == 0)
+								{
+									<MudText Typo="Typo.caption">@LanguageService.T("Documents.Relationships.RelationshipsEmpty")</MudText>
+								}
+								else
+								{
+									@foreach (var relationship in relationships)
+									{
+										<MudPaper Outlined="true" Class="pa-2 mb-2">
+											<MudStack Spacing="1">
+												<MudStack Row="true" Class="document-review-classification-chip-row" AlignItems="AlignItems.Center">
+													<MudChip T="string" Variant="@(relationship.Status == DocumentReview.DocumentRelationshipStatus.Proposed ? Variant.Outlined : Variant.Filled)">@RelationshipStatusText(relationship.Status)</MudChip>
+													<MudChip T="string" Color="Color.Primary">@RelationshipKindText(relationship.Kind)</MudChip>
+												</MudStack>
+												<MudText Typo="Typo.caption">@LanguageService.T("Documents.Relationships.Source"): @relationship.SourceEntityKind @relationship.SourceEntityId</MudText>
+												<MudText Typo="Typo.caption">@LanguageService.T("Documents.Relationships.Target"): @relationship.TargetEntityKind @relationship.TargetEntityId</MudText>
+												@if (relationship.Status == DocumentReview.DocumentRelationshipStatus.Proposed)
+												{
+													<MudStack Row="true" Spacing="1">
+														<MudButton Variant="Variant.Outlined" Color="Color.Success" Disabled="@(busy || relationship.RowVersion == Guid.Empty)" OnClick="@(() => ConfirmRelationshipAsync(relationship))">@LanguageService.T("Documents.Relationships.Confirm")</MudButton>
+														<MudButton Variant="Variant.Outlined" Color="Color.Error" Disabled="@(busy || relationship.RowVersion == Guid.Empty)" OnClick="@(() => RejectRelationshipAsync(relationship))">@LanguageService.T("Documents.Relationships.Reject")</MudButton>
+													</MudStack>
+												}
+											</MudStack>
+										</MudPaper>
+									}
+								}
+							</MudPaper>
+
+							<MudPaper Outlined="true" Class="pa-3 mt-3">
+								<MudText Typo="Typo.subtitle2">@LanguageService.T("Documents.Relationships.Relationships") (@LanguageService.T("Documents.Review.Table"))</MudText>
+								<MudTable Dense="true" Hover="true" Items="relationships">
+									<HeaderContent>
+										<MudTh>@LanguageService.T("Documents.Relationships.Kind")</MudTh>
+										<MudTh>@LanguageService.T("Documents.Relationships.Status")</MudTh>
+										<MudTh>@LanguageService.T("Documents.Relationships.Source")</MudTh>
+										<MudTh>@LanguageService.T("Documents.Relationships.Target")</MudTh>
+										<MudTh>@LanguageService.T("Documents.Relationships.ReviewComment")</MudTh>
+										<MudTh>@LanguageService.T("Documents.Relationships.Title")</MudTh>
+									</HeaderContent>
+									<RowTemplate>
+										<MudTd DataLabel="Kind">@RelationshipKindText(context.Kind)</MudTd>
+										<MudTd DataLabel="Status">@RelationshipStatusText(context.Status)</MudTd>
+										<MudTd DataLabel="Source">@context.SourceEntityKind @context.SourceEntityId</MudTd>
+										<MudTd DataLabel="Target">@context.TargetEntityKind @context.TargetEntityId</MudTd>
+										<MudTd DataLabel="Comment">
+											@if (context.Status == DocumentReview.DocumentRelationshipStatus.Proposed)
+											{
+												<MudTextField T="string" Value="@relationshipComment" ValueChanged="@(v => relationshipComment = v)" Immediate="true" />
+											}
+											else
+											{
+												<MudText Typo="Typo.caption">-</MudText>
+											}
+										</MudTd>
+										<MudTd DataLabel="Actions">
+											@if (context.Status == DocumentReview.DocumentRelationshipStatus.Proposed)
+											{
+												<MudStack Row="true" Spacing="1">
+													<MudButton Variant="Variant.Text" Color="Color.Success" Disabled="@(busy || context.RowVersion == Guid.Empty)" OnClick="@(() => ConfirmRelationshipAsync(context))">@LanguageService.T("Documents.Relationships.Confirm")</MudButton>
+													<MudButton Variant="Variant.Text" Color="Color.Error" Disabled="@(busy || context.RowVersion == Guid.Empty)" OnClick="@(() => RejectRelationshipAsync(context))">@LanguageService.T("Documents.Relationships.Reject")</MudButton>
+												</MudStack>
+											}
+										</MudTd>
+									</RowTemplate>
+								</MudTable>
+							</MudPaper>
+
+							<MudPaper Outlined="true" Class="pa-3 mt-3">
+								<MudText Typo="Typo.subtitle2">@LanguageService.T("Documents.Relationships.Records")</MudText>
+								@if (records.Count == 0)
+								{
+									<MudText Typo="Typo.caption">@LanguageService.T("Documents.Relationships.RecordsEmpty")</MudText>
+								}
+								else
+								{
+									<MudTable Dense="true" Hover="true" Items="records">
+										<HeaderContent>
+											<MudTh>@LanguageService.T("Documents.Relationships.RecordKind")</MudTh>
+											<MudTh>@LanguageService.T("Documents.Relationships.Status")</MudTh>
+											<MudTh>@LanguageService.T("Documents.Relationships.ReferenceNumber")</MudTh>
+											<MudTh>@LanguageService.T("Documents.Relationships.Amount")</MudTh>
+											<MudTh>@LanguageService.T("Documents.Relationships.Title")</MudTh>
+										</HeaderContent>
+										<RowTemplate>
+											<MudTd DataLabel="Kind">@RecordKindText(context.Kind)</MudTd>
+											<MudTd DataLabel="Status">@RecordStatusText(context.Status)</MudTd>
+											<MudTd DataLabel="Reference">@(string.IsNullOrWhiteSpace(context.ReferenceNumber) ? "-" : context.ReferenceNumber)</MudTd>
+											<MudTd DataLabel="Amount">@(context.Amount is { } amount ? $"{amount} {context.Currency}" : "-")</MudTd>
+											<MudTd DataLabel="Actions">
+												@if (context.Status == DocumentReview.DocumentRecordStatus.Proposed)
+												{
+													<MudStack Row="true" Spacing="1">
+														<MudButton Variant="Variant.Text" Color="Color.Success" Disabled="@(busy || context.RowVersion == Guid.Empty)" OnClick="@(() => ConfirmRecordAsync(context))">@LanguageService.T("Documents.Relationships.Confirm")</MudButton>
+														<MudButton Variant="Variant.Text" Color="Color.Error" Disabled="@(busy || context.RowVersion == Guid.Empty)" OnClick="@(() => RejectRecordAsync(context))">@LanguageService.T("Documents.Relationships.Reject")</MudButton>
+													</MudStack>
+												}
+											</MudTd>
+										</RowTemplate>
+									</MudTable>
+								}
+							</MudPaper>
+
+							<MudPaper Outlined="true" Class="pa-3 mt-3">
+								<MudText Typo="Typo.subtitle2">@LanguageService.T("Documents.Review.PaymentAllocations")</MudText>
+								<MudStack Spacing="1">
+									<MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center">
+										<MudTextField T="Guid" Value="@paymentLookupId" ValueChanged="@(v => paymentLookupId = v)"
+													  Label="@LanguageService.T("Documents.Review.PaymentAllocations.PaymentId")" Disabled="@(loading || paymentBusy)" Immediate="true" />
+										<MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="@(!CanLoadPayment)"
+												   OnClick="@LoadPaymentByLookupAsync">@LanguageService.T("Documents.Review.PaymentAllocations.Actions.LoadPayment")</MudButton>
+										<MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="@(!CanLoadPaymentAllocations)"
+												   OnClick="@RefreshPaymentAllocationsAsync">@LanguageService.T("Documents.Review.PaymentAllocations.Actions.ReloadAllocations")</MudButton>
+									</MudStack>
+
+									<MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center">
+										<MudTextField T="DateOnly?" Value="@paymentCreate.BookingDate" ValueChanged="@(v => paymentCreate.BookingDate = v)"
+													  Label="@LanguageService.T("Documents.Review.PaymentAllocations.PaymentDate")" Disabled="@(loading || paymentBusy)" Immediate="true" />
+										<MudTextField T="decimal?" Value="@paymentCreate.Amount" ValueChanged="@(v => paymentCreate.Amount = v)"
+													  Label="@LanguageService.T("Documents.Review.PaymentAllocations.Amount")" Disabled="@(loading || paymentBusy)" Immediate="true" />
+										<MudTextField T="string" Value="@paymentCreate.Currency" ValueChanged="@(v => paymentCreate.Currency = v)"
+													  Label="@LanguageService.T("Documents.Review.PaymentAllocations.PaymentCurrency")" Disabled="@(loading || paymentBusy)" Immediate="true" />
+										<MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="@(!CanCreatePayment)"
+												   OnClick="@CreateOrRetryPaymentAsync">@LanguageService.T("Documents.Review.PaymentAllocations.Actions.CreateOrRetryPayment")</MudButton>
+									</MudStack>
+
+									<MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center">
+										<MudTextField T="Guid" Value="@allocationProposal.InvoiceCandidateId" ValueChanged="@(v => allocationProposal.InvoiceCandidateId = v)"
+													  Label="@LanguageService.T("Documents.Review.PaymentAllocations.InvoiceCandidateId")" Disabled="@(loading || paymentBusy)" Immediate="true" />
+										<MudTextField T="decimal?" Value="@allocationProposal.Amount" ValueChanged="@(v => allocationProposal.Amount = v)"
+													  Label="@LanguageService.T("Documents.Review.PaymentAllocations.Amount")" Disabled="@(loading || paymentBusy)" Immediate="true" />
+										<MudTextField T="string" Value="@allocationProposal.Currency" ValueChanged="@(v => allocationProposal.Currency = v)"
+													  Label="@LanguageService.T("Documents.Review.PaymentAllocations.AllocationCurrency")" Disabled="@(loading || paymentBusy)" Immediate="true" />
+										<MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="@(!CanProposeAllocation)"
+												   OnClick="@ProposeAllocationAsync">@LanguageService.T("Documents.Review.PaymentAllocations.Actions.ProposeAllocation")</MudButton>
+									</MudStack>
+
+									@if (paymentsLoading || allocationsLoading)
+									{
+										<MudProgressLinear Indeterminate="true" />
+									}
+									@if (!string.IsNullOrWhiteSpace(paymentsError))
+									{
+										<MudAlert Severity="Severity.Error">@paymentsError</MudAlert>
+									}
+									@if (!string.IsNullOrWhiteSpace(allocationsError))
+									{
+										<MudAlert Severity="Severity.Error">@allocationsError</MudAlert>
+									}
+
+									@if (documentPayments.Count > 0)
+									{
+										<MudStack Row="true" Class="document-review-classification-chip-row">
+											@foreach (var payment in documentPayments)
+											{
+												<MudChip T="Guid" Value="@payment.Id" OnClick="@(() => SelectPayment(payment.Id))"
+														 Variant="@(CurrentPayment?.Id == payment.Id ? Variant.Filled : Variant.Outlined)"
+														 Color="Color.Primary">@payment.Id · @payment.Amount @payment.Currency · @PaymentStatusText(payment.ReconciliationStatus)</MudChip>
+											}
+										</MudStack>
+									}
+
+									@if (CurrentPayment is { } payment)
+									{
+										<MudPaper Outlined="true" Class="pa-3">
+											<MudStack Spacing="1">
+												<MudStack Row="true" AlignItems="AlignItems.Center" Class="document-review-classification-chip-row">
+													<MudChip T="string" Color="Color.Primary">@LanguageService.T("Documents.Review.PaymentAllocations.PaymentCurrency"): @payment.Currency</MudChip>
+													<MudChip T="string" Color="Color.Default">@LanguageService.T("Documents.Review.PaymentAllocations.Status"): @PaymentStatusText(payment.ReconciliationStatus)</MudChip>
+													<MudChip T="string" Color="Color.Default">@LanguageService.T("Documents.Review.PaymentAllocations.Amount"): @payment.Amount</MudChip>
+												</MudStack>
+												@if (payment.ReasonCodes.Count > 0)
+												{
+													<MudStack Spacing="0">
+														@foreach (var reason in payment.ReasonCodes)
+														{
+															<MudText Typo="Typo.caption">@AllocationReasonText(reason) (@reason)</MudText>
+														}
+													</MudStack>
+												}
+												@if (payment.BankEvidence is { } evidence)
+												{
+													<MudStack Spacing="0">
+														<MudText Typo="Typo.caption">@LanguageService.T("Documents.Review.PaymentAllocations.BankEvidenceProvider"): @evidence.Provider</MudText>
+														<MudText Typo="Typo.caption">@LanguageService.T("Documents.Review.PaymentAllocations.BankEvidenceReference"): @evidence.ExternalReference</MudText>
+														<MudText Typo="Typo.caption">@LanguageService.T("Documents.Review.PaymentAllocations.BankEvidenceIban"): @evidence.AccountIbanMasked</MudText>
+													</MudStack>
+												}
+												<MudDivider />
+												<MudText Typo="Typo.subtitle2">@LanguageService.T("Documents.Review.PaymentAllocations.Allocations")</MudText>
+												@if (paymentAllocations.Count == 0)
+												{
+													<MudText Typo="Typo.caption">@LanguageService.T("Documents.Review.PaymentAllocations.Empty")</MudText>
+												}
+												else
+												{
+													<MudStack Row="true" Class="document-review-classification-chip-row">
+														@foreach (var allocation in paymentAllocations)
+														{
+															<MudChip T="Guid" Value="@allocation.Id" OnClick="@(() => SelectAllocation(allocation.Id))"
+																	 Variant="@(CurrentAllocation?.Id == allocation.Id ? Variant.Filled : Variant.Outlined)"
+																	 Color="@AllocationStatusColor(allocation.Status)">
+																@allocation.Id · @allocation.Amount @allocation.PaymentCurrency · @AllocationStatusText(allocation.Status)
+															</MudChip>
+														}
+													</MudStack>
+												}
+											</MudStack>
+										</MudPaper>
+									}
+
+									@if (CurrentAllocation is { } allocation)
+									{
+										<MudPaper Outlined="true" Class="pa-3 mt-2">
+											<MudStack Spacing="1">
+												<MudStack Row="true" AlignItems="AlignItems.Center" Class="document-review-classification-chip-row">
+													<MudChip T="string" Color="@AllocationStatusColor(allocation.Status)">@AllocationStatusText(allocation.Status)</MudChip>
+													<MudChip T="string" Color="Color.Primary">@allocation.Amount @allocation.PaymentCurrency</MudChip>
+													<MudChip T="string" Color="Color.Default">@LanguageService.T("Documents.Review.PaymentAllocations.InvoiceCurrency"): @allocation.InvoiceCurrency</MudChip>
+												</MudStack>
+												@if (allocation.IsCurrencyMismatch)
+												{
+													<MudAlert Severity="Severity.Warning">@LanguageService.T("Documents.Review.PaymentAllocations.CurrencyMismatch")</MudAlert>
+												}
+												@if (allocation.IsOverpayment)
+												{
+													<MudAlert Severity="Severity.Warning">@LanguageService.T("Documents.Review.PaymentAllocations.Overpayment")</MudAlert>
+												}
+												@if (allocation.ReasonCodes.Count > 0)
+												{
+													<MudStack Spacing="0">
+														@foreach (var reason in allocation.ReasonCodes)
+														{
+															<MudText Typo="Typo.caption">@AllocationReasonText(reason) (@reason)</MudText>
+														}
+													</MudStack>
+												}
+												<MudTextField T="string" Value="@allocationReviewComment" ValueChanged="@(v => allocationReviewComment = v)"
+															  Label="@LanguageService.T("Documents.Review.PaymentAllocations.ReviewComment")" Disabled="@(loading || paymentBusy)" Immediate="true" />
+												<MudStack Row="true" Spacing="1">
+													<MudButton Variant="Variant.Outlined" Color="Color.Success" Disabled="@(!CanConfirmAllocation)"
+															   OnClick="@ConfirmAllocationAsync">@LanguageService.T("Documents.Review.PaymentAllocations.Actions.ConfirmAllocation")</MudButton>
+													<MudButton Variant="Variant.Outlined" Color="Color.Error" Disabled="@(!CanRejectAllocation)"
+															   OnClick="@RejectAllocationAsync">@LanguageService.T("Documents.Review.PaymentAllocations.Actions.RejectAllocation")</MudButton>
+												</MudStack>
+
+												<MudText Typo="Typo.subtitle2">@LanguageService.T("Documents.Review.PaymentAllocations.History")</MudText>
+												@if (allocation.ReviewEvents.Count == 0)
+												{
+													<MudText Typo="Typo.caption">@LanguageService.T("Documents.Review.PaymentAllocations.HistoryEmpty")</MudText>
+												}
+												else
+												{
+													@foreach (var reviewEvent in allocation.ReviewEvents)
+													{
+														<MudPaper Outlined="true" Class="pa-2">
+															<MudText Typo="Typo.caption">@LanguageService.T("Documents.Review.PaymentAllocations.Actor"): @reviewEvent.Actor</MudText>
+															<MudText Typo="Typo.caption">@LanguageService.T("Documents.Review.PaymentAllocations.Timestamp"): @FormatAllocationTimestamp(reviewEvent.Timestamp)</MudText>
+															<MudText Typo="Typo.caption">@LanguageService.T("Documents.Review.PaymentAllocations.PreviousStatus"): @AllocationStatusText(reviewEvent.PreviousStatus)</MudText>
+															<MudText Typo="Typo.caption">@LanguageService.T("Documents.Review.PaymentAllocations.NewStatus"): @AllocationStatusText(reviewEvent.NewStatus)</MudText>
+															<MudText Typo="Typo.caption">@LanguageService.T("Documents.Review.PaymentAllocations.Comment"): @(string.IsNullOrWhiteSpace(reviewEvent.Comment) ? "-" : reviewEvent.Comment)</MudText>
+														</MudPaper>
+													}
+												}
+											</MudStack>
+										</MudPaper>
+									}
+								</MudStack>
+							</MudPaper>
+						</MudItem>
+
+						<MudItem xs="12" md="4">
+							<MudPaper Outlined="true" Class="pa-3">
+								<MudText Typo="Typo.subtitle2">@LanguageService.T("Documents.Relationships.History")</MudText>
+								<MudStack Spacing="1">
+									@if (timeline.Count == 0)
+									{
+										<MudText Typo="Typo.caption">@LanguageService.T("Documents.Workspace.CapabilityUnavailable")</MudText>
+									}
+									else
+									{
+										@foreach (var item in timeline)
+										{
+											<MudPaper Outlined="true" Class="pa-2">
+												<MudText Typo="Typo.caption">@item</MudText>
+											</MudPaper>
+										}
+									}
+								</MudStack>
+							</MudPaper>
+						</MudItem>
+					</MudGrid>
+				}
+			</MudStack>
+		</MudPaper>
+</PermissionGatePanel>

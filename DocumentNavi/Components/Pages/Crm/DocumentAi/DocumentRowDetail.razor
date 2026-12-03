@@ -1,0 +1,68 @@
+@using Razor.Components.Indicators
+@using Razor.Components.Common
+@using Razor.Components.JobUpdates
+@using DocumentNavi.Models.Crm
+@inherits Base
+@implements IDisposable
+
+<MudStack Class="pa-4" Spacing="3">
+    <JobUpdatePanel JobKey="@jobId" HubName="DocumentScanNotifications" ManageSignalR="true"
+                    IsVisible="false" StateChanged="@OnScanStateChangedAsync" />
+    <PipelineStepper Steps="@steps" Compact="true" />
+    @if (loading)
+    {
+        <MudProgressLinear Indeterminate="true" aria-label="@LanguageService.T("Documents.Pipeline.Loading")" />
+    }
+    @if (errorKey is not null)
+    {
+        <MudAlert Severity="Severity.Error">@LanguageService.T(errorKey)</MudAlert>
+    }
+    @if (CanShowExtraction && extraction is not null)
+    {
+        <MudGrid>
+            @foreach (var card in DocumentPipeline.KeyFields(extraction))
+            {
+                <MudItem xs="12" sm="6" md="3">
+                    <MudPaper Outlined="true" Class="pa-3">
+                        <MudText Typo="Typo.caption">@LanguageService.T(card.LabelKey)</MudText>
+                        <MudText Typo="Typo.body1">@card.Field.Value</MudText>
+                        <ConfidenceIndicator Value="@card.Field.Confidence" Variant="ConfidenceIndicatorVariant.Bar"
+                                             Thresholds="@DocumentPipeline.ReviewThresholds" />
+                    </MudPaper>
+                </MudItem>
+            }
+        </MudGrid>
+    }
+    @if (SafeDiagnostics is not null)
+    {
+        <MudAlert Severity="Severity.Warning" Dense="true">@SafeDiagnostics</MudAlert>
+    }
+    <MudStack Row="true">
+        <MudButton OnClick="@RescanAsync" Disabled="@(loading || scanStarting || scanActive || Document.ProcessingStatus == DocumentProcessingStatus.Processing)"
+                   StartIcon="@Icons.Material.Filled.Refresh">@LanguageService.T("Documents.Rescan")</MudButton>
+        <MudButton OnClick="@ShowCancelUnavailable" Disabled="@(!HasCancelCapability)"
+                   StartIcon="@Icons.Material.Filled.Cancel">@LanguageService.T("Documents.Batch.Cancel")</MudButton>
+        <MudButton Href="@BuildReviewHref()" Disabled="@(!CanShowExtraction)"
+                   StartIcon="@Icons.Material.Filled.FactCheck">@LanguageService.T("Documents.OpenReview")</MudButton>
+        @if (CanOpenOptionalWorkflow)
+        {
+            <MudButton Href="@BuildOptionalWorkflowHref()"
+                       StartIcon="@Icons.Material.Filled.AccountTree">@LanguageService.T("Documents.OptionalWorkflow.Open")</MudButton>
+            <MudButton Href="@BuildCasesRelationshipsHref()"
+                       StartIcon="@Icons.Material.Filled.Hub">@LanguageService.T("Nav.DocumentCasesRelationships")</MudButton>
+        }
+        <MudButton OnClick="@ToggleReview" Disabled="@(!CanShowExtraction)">@LanguageService.T("Documents.Extraction.QuickView")</MudButton>
+        <MudButton OnClick="@(() => OnDownload.InvokeAsync(Document))"
+                   StartIcon="@Icons.Material.Filled.Download">@LanguageService.T("Documents.Download")</MudButton>
+    </MudStack>
+    @if (!HasCancelCapability)
+    {
+        <MudText Typo="Typo.caption">@LanguageService.T(RecoveryAvailabilityReasonKey)</MudText>
+    }
+    @if (reviewOpen && CanShowExtraction)
+    {
+        <DocumentExtractionSection @key="Document.Id"
+                                   DocumentId="@Document.Id"
+                                   ProcessingStatus="@Document.ProcessingStatus" />
+    }
+</MudStack>

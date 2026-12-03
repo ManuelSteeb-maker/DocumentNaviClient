@@ -1,0 +1,72 @@
+name: PR Validation - master
+
+on:
+  pull_request:
+    branches:
+      - master
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - ready_for_review
+
+permissions:
+  contents: write
+  pull-requests: write
+  checks: write
+
+concurrency:
+  group: pr-master-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  CI: true
+
+jobs:
+  close-invalid-pr:
+    name: Close non-develop PR
+    if: ${{ github.head_ref != 'develop' || github.event.pull_request.head.repo.full_name != github.repository }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Close the pull request without deleting the branch
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GH_MERGE_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::The GH_MERGE_TOKEN secret is not available, so the invalid pull request cannot be closed automatically."
+            exit 1
+          fi
+
+          gh pr close "$PR_URL" --comment "This repository only accepts PRs from this repository's 'develop' branch into 'master'. Please target 'develop' first, then open the release PR from 'develop' to 'master'."
+
+  validate:
+    if: ${{ github.head_ref == 'develop' && github.event.pull_request.head.repo.full_name == github.repository }}
+    uses: ./.github/workflows/reusable-validation.yml
+    with:
+      job-name: PR Validation - master
+      test-results-artifact-name: test-results-pr-master
+      coverage-artifact-name: coverage-report-pr-master
+      test-reporter-name: .NET Tests - PR master
+    secrets: inherit
+
+  enable-auto-merge:
+    name: Enable auto-merge into master
+    needs: validate
+    if: ${{ github.head_ref == 'develop' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Enable GitHub auto-merge
+        shell: bash
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::The GH_MERGE_TOKEN secret is not configured. A PAT is required so the merge triggers master-release.yml."
+            exit 1
+          fi
+
+          gh pr merge "$PR_URL" --auto --merge
+        env:
+          GH_TOKEN: ${{ secrets.GH_MERGE_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}

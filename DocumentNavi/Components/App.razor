@@ -1,0 +1,30 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <base href="/" />
+    <ResourcePreloader />
+    <link rel="stylesheet" href="lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="_content/MudBlazor/MudBlazor.min.css" />
+    <link rel="stylesheet" href="@Assets["app.css"]" />
+    <link rel="stylesheet" href="_content/Razor.Components/Razor.Components.bundle.scp.css" />
+    @* <link href="_content/Razor.Components/Razor.Components.styles.css" rel="stylesheet" /> *@
+    <ImportMap />
+    <HeadOutlet @rendermode="new InteractiveServerRenderMode(prerender: false)" />
+</head>
+
+<body>
+    <Routes @rendermode="new InteractiveServerRenderMode(prerender: false)" />
+    <ReconnectModal />
+    <script src="@Assets["_framework/blazor.web.js"]"></script>
+    <script src="/lib/jquery/dist/jquery.min.js"></script>
+    <script src="/lib/bootstrap/dist/js/bootstrap.js"></script>
+    <script src="_content/MudBlazor/MudBlazor.min.js"></script>
+    @* <script src="~/js/site.js" asp-append-version="true"></script> *@
+    <script src="_content/Razor.Components/js/generic_grid.js"></script>
+    <script src="_content/Razor.Components/Components/Layout/ReconnectModal.razor.js"></script>
+</body>
+
+</html>

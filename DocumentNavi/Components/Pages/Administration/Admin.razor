@@ -1,0 +1,22 @@
+@page "/administration/admin"
+@using Razor.Components.Common
+@using Microsoft.AspNetCore.Authorization
+@attribute [Menu("Nav.Admin", Order = 40, GroupOrder = 40)]
+@attribute [Authorize(Roles = "admin")]
+@inherits Base
+
+<section class="lily-section">
+    <h1>@LanguageService.T("Admin.Title")</h1>
+    <PermissionGatePanel HasAccess='@(CurrentUser.IsAuthenticated && CurrentUser.HasRole("admin"))'>
+        <DeniedContent>
+            <p>@LanguageService.T("Admin.AccessDenied")</p>
+        </DeniedContent>
+        <ChildContent>
+            <div class="lily-card">
+                <div class="lily-card-body">
+                    <p>@LanguageService.T("Admin.Placeholder")</p>
+                </div>
+            </div>
+        </ChildContent>
+    </PermissionGatePanel>
+</section>

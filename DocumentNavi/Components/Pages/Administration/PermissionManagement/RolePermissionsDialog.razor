@@ -1,0 +1,63 @@
+@namespace DocumentNavi.Components.Pages.Administration.PermissionManagement
+@using Razor.Components.Common
+@using Razor.Components.GenericGrid
+@using DocumentNavi.Models.Administration.Authorization
+@inherits Base
+
+<MudDialog>
+	<DialogContent>
+		<MudStack Spacing="2">
+			<MudText Typo="Typo.h6">@RoleName</MudText>
+			@if (Permissions.Count == 0)
+			{
+				<MudAlert Severity="Severity.Info">@LanguageService.T("AuthorizationManagement.UserAccess.NoneAssigned")</MudAlert>
+			}
+			else
+			{
+				<InlineCollectionGrid TItem="RolePermissionRowDto"
+									Items="PermissionRows"
+									EnableFilterRow="true"
+									AllowFilterRowToggle="true"
+									ToolbarContentAlign="GridToolbarContentAlign.Start" />
+			}
+		</MudStack>
+	</DialogContent>
+	<DialogActions>
+		<MudButton Variant="Variant.Text" OnClick="Close">@LanguageService.T("Common.Close")</MudButton>
+	</DialogActions>
+</MudDialog>
+
+@code {
+	/// <summary>
+	/// Dialog instance supplied by the MudBlazor dialog provider.
+	/// </summary>
+	[CascadingParameter]
+	public IMudDialogInstance Dialog { get; set; } = default!;
+
+	/// <summary>
+	/// Role name shown in the dialog header.
+	/// </summary>
+	[Parameter]
+	public string RoleName { get; set; } = string.Empty;
+
+	/// <summary>
+	/// Permissions currently linked to the selected role.
+	/// </summary>
+	[Parameter]
+	public IReadOnlyList<KeycloakPermissionDto> Permissions { get; set; } = [];
+
+	private IReadOnlyList<RolePermissionRowDto> PermissionRows =>
+	[
+		.. Permissions.Select(permission => new RolePermissionRowDto
+		{
+			Name = permission.Name,
+			Resource = permission.Resource,
+			Scope = permission.Scope,
+			Roles = permission.Roles is { Count: > 0 }
+				? string.Join(", ", permission.Roles)
+				: string.Empty
+		})
+	];
+
+	private void Close() => Dialog.Close();
+}

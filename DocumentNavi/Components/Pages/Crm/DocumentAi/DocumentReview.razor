@@ -1,0 +1,502 @@
+@page "/crm/documents/review"
+@page "/crm/documents/review/{DocumentId:guid}"
+@using Microsoft.AspNetCore.Authorization
+@using Razor.Components.Common
+@using Razor.Components.DocumentViewer
+@using Razor.Components.ExtendedControlls.ExtendedSelector
+@using Razor.Components.HighlightedTextView
+@using Razor.Components.Indicators
+@using Razor.Components.Review
+@using Razor.Components.Shared
+@using Razor.Components.TreeList
+@using DocumentNavi.Models.Crm
+@using DocumentNavi.Models.Crm.DocumentReview
+@using DocumentNavi.Models.Crm.DocumentExtraction
+@using System.Text.Json
+@attribute [Authorize(Policy = "DocumentReview")]
+@attribute [Menu("Nav.DocumentReview", Workspace = "Nav.Documents", WorkspaceOrder = 31, Icon = Icons.Material.Filled.FactCheck, Order = 31, GroupOrder = 20)]
+@inherits Base
+@implements IAsyncDisposable
+
+<PageTitle>@LanguageService.T("Nav.DocumentReview")</PageTitle>
+@if (!CanReview)
+{
+    <MudAlert Severity="Severity.Error">@LanguageService.T("Documents.Error.Authorization")</MudAlert>
+}
+else
+{
+    @if (errorMessage is not null)
+    {
+        <MudAlert Severity="Severity.Error">@errorMessage</MudAlert>
+    }
+    @if (loading)
+    {
+        <MudProgressLinear Indeterminate="true" aria-label="@LanguageService.T("Documents.Review.Loading")" />
+    }
+    <div class="document-review-page">
+    <ReviewWorkspace TQueueItem="DocumentReviewQueueItem" @ref="workspace"
+                     QueueItems="@queue" KeySelector="@(d => d.DocumentId)"
+                     CurrentKey="@DocumentId" CurrentKeyChanged="@SelectDocumentAsync"
+                     QueueFacets="@visibleFacets" ActiveFacet="@activeFacet" ActiveFacetChanged="@ChangeFacetAsync"
+                     HasMore="@(page < totalPages)" LoadMoreAsync="@LoadMoreAsync" TotalCount="@queueTotal"
+                     IsDirty="@dirty" IsDirtyChanged="@(value => dirty = value)"
+                     AutoAdvance="false" Shortcuts="@Shortcuts">
+        <HeaderContent>
+            <MudStack Spacing="2">
+                <MudStack Row="true" AlignItems="AlignItems.Center">
+                                <MudText Typo="Typo.h5">@LanguageService.T("Nav.DocumentReview")</MudText>
+                                <MudChip T="string" Color="Color.Warning">@LanguageService.T("Documents.Review.Facet.Pending"): @PendingCount</MudChip>
+                                <MudText>@LanguageService.T("Documents.Review.Position", new { position = neighbours?.Position ?? 0, total = neighbours?.Total ?? queueTotal })</MudText>
+                                @if (DocumentId != Guid.Empty)
+                                {
+                                    <div class="document-review-header-tools-menu">
+                                        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Tune" EndIcon="@Icons.Material.Filled.ArrowDropDown" OnClick="ToggleHeaderToolsPanel">
+                                            @LanguageService.T("Documents.Review.Header.Tools")
+                                        </MudButton>
+                                        <MudPopover Open="@showHeaderToolsPanel" AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" RelativeWidth="DropdownWidth.Ignore">
+                                            <MudPaper Outlined="true" Class="pa-3 document-review-header-tools-panel">
+                                                <MudStack Spacing="1">
+                                                    <MudText Typo="Typo.subtitle2">@LanguageService.T("Documents.Review.Runs.Title")</MudText>
+                                                    @if (!string.IsNullOrWhiteSpace(runSelectionError))
+                                                    {
+                                                        <MudAlert Severity="Severity.Warning" Dense="true">@runSelectionError</MudAlert>
+                                                    }
+                                                    @if (runSelectionLoading)
+                                                    {
+                                                        <MudProgressLinear Indeterminate="true" />
+                                                    }
+                                                    <MudSelect T="string" Value="@selectedPrimaryRunKey" ValueChanged="@OnPrimaryRunChanged" Label="@LanguageService.T("Documents.Review.Runs.Primary")" Dense="true" Disabled="@(busy || loading || runSelectionLoading)">
+                                                        @foreach (var option in runOptions)
+                                                        {
+                                                            <MudSelectItem T="string" Value="@option.Key">@RunOptionLabel(option)</MudSelectItem>
+                                                        }
+                                                    </MudSelect>
+                                                    <MudSelect T="string" Value="@selectedComparedRunKey" ValueChanged="@OnComparedRunChanged" Label="@LanguageService.T("Documents.Review.Runs.Compared")" Dense="true" Disabled="@(busy || loading || runSelectionLoading)">
+                                                        @foreach (var option in runOptions.Where(o => o.Key != selectedPrimaryRunKey))
+                                                        {
+                                                            <MudSelectItem T="string" Value="@option.Key">@RunOptionLabel(option)</MudSelectItem>
+                                                        }
+                                                    </MudSelect>
+                                                    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Info" OnClick="@OpenMetadataDialogAsync">
+                                                        @LanguageService.T("Documents.Review.Metadata.Open")
+                                                    </MudButton>
+                                                    <MudDivider Class="my-1" />
+                                                    <MudText Typo="Typo.subtitle2">@LanguageService.T("Documents.Review.Header.Tools")</MudText>
+                                                    <MudButton Variant="Variant.Text" OnClick="@OpenChecksDialogAsync">@LanguageService.T("Documents.Review.Checks")</MudButton>
+                                                    <MudButton Variant="Variant.Text" OnClick="@OpenComparisonDialogAsync">@LanguageService.T("Documents.Review.Comparison")</MudButton>
+                                                    <MudButton Variant="Variant.Text" OnClick="@OpenHistoryDialogAsync">@LanguageService.T("Documents.Review.History")</MudButton>
+                                                </MudStack>
+                                            </MudPaper>
+                                        </MudPopover>
+                                    </div>
+                                }
+                                <MudSpacer />
+                                @if (normalizedReturnUrl is { } returnUrl)
+                                {
+                                    <MudButton Href="@returnUrl" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.ArrowBack">@LanguageService.T("Documents.Workspace.Return")</MudButton>
+                                }
+                            </MudStack>
+                            @if (!loading && CurrentProposal is { } proposal)
+                            {
+                                <AiCategoryProposalCard Proposal="proposal" OnResolved="OnProposalResolvedAsync" OnLater="DismissCurrentProposal" />
+                            }
+                        </MudStack>
+        </HeaderContent>
+        <QueueItemTemplate Context="document">
+            <MudText>@document.Title</MudText>
+            <MudText Typo="Typo.caption">@document.CategoryName</MudText>
+            <ConfidenceIndicator Value="@document.ClassificationConfidence" Size="Size.Small" />
+            <span>@LanguageService.T("Documents.Review.QueueSummary", new { lowConfidence = document.LowConfidenceFieldCount, edited = document.EditedFieldCount })</span>
+            <MudStack Row="true" Spacing="1" Class="document-review-queue-badges">
+                @if (!string.IsNullOrWhiteSpace(document.ClassificationOutcome))
+                {
+                    <MudChip T="string" Dense="true" Size="Size.Small" Color="@QueueOutcomeColor(document)">@ClassificationOutcomeText(document.ClassificationOutcome)</MudChip>
+                }
+                @if (ClassificationReasonText(document.ClassificationReasonCode) is { } queueReason)
+                {
+                    <MudChip T="string" Dense="true" Size="Size.Small" Color="Color.Info">@queueReason</MudChip>
+                }
+                @if (document.IsUnknownClassification)
+                {
+                    <MudChip T="string" Dense="true" Size="Size.Small" Color="Color.Warning">@LanguageService.T("Documents.Review.ClassificationPrompt.Unknown")</MudChip>
+                }
+                @if (document.IsMixedClassification)
+                {
+                    <MudChip T="string" Dense="true" Size="Size.Small" Color="Color.Warning">@LanguageService.T("Documents.Review.ClassificationPrompt.Mixed")</MudChip>
+                }
+            </MudStack>
+        </QueueItemTemplate>
+        <MainContent>
+            @if (DocumentId != Guid.Empty)
+            {
+                <MudStack Spacing="1" Class="document-review-source-switcher">
+                    <MudExpansionPanels Elevation="0" Outlined="true" Dense="true">
+                        <MudExpansionPanel Text="@LanguageService.T("Documents.Review.Segment.Title")" Expanded="true">
+                            @if (segmentLoading)
+                            {
+                                <MudProgressLinear Indeterminate="true" />
+                            }
+                            @if (!string.IsNullOrWhiteSpace(segmentError))
+                            {
+                                <MudAlert Severity="Severity.Warning" Dense="true">@segmentError</MudAlert>
+                            }
+                            @if (HasSegmentWarnings)
+                            {
+                                <MudAlert Severity="Severity.Warning" Dense="true">@LanguageService.T("Documents.Review.Segment.MixedUnresolved")</MudAlert>
+                            }
+                            @if (!HasSegments && !segmentLoading)
+                            {
+                                <MudText Typo="Typo.caption">@LanguageService.T("Documents.Review.Segment.None")</MudText>
+                            }
+                            else
+                            {
+                                <MudStack Row="true" Spacing="1" Class="document-review-segment-strip">
+                                    <MudChip T="string" Variant="Variant.Outlined" Color="Color.Primary">@LanguageService.T("Documents.Review.Source.Original")</MudChip>
+                                    @foreach (var segment in segments)
+                                    {
+                                        <MudChip T="string"
+                                                 Variant="@(selectedSegmentId == segment.Id ? Variant.Filled : Variant.Outlined)"
+                                                 Color="@(segment.Status == DocumentSegmentStatus.Confirmed ? Color.Success : segment.Status == DocumentSegmentStatus.MixedReview ? Color.Warning : Color.Info)"
+                                                 Class="document-review-segment-chip"
+                                                 OnClick="@(() => SelectSegmentAsync(segment.Id))">
+                                            @segment.DisplayName (@SegmentBoundaryRange(segment.CurrentBoundary))
+                                        </MudChip>
+                                    }
+                                </MudStack>
+                                @if (SelectedSegment is { } selectedSegment)
+                                {
+                                    <MudStack Spacing="1" Class="document-review-segment-editor">
+                                        <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center">
+                                            <MudChip T="string" Color="Color.Info">@SegmentStatusText(selectedSegment.Status)</MudChip>
+                                            <MudChip T="string" Color="@(selectedSegment.OverlapState == DocumentSegmentOverlapState.Warning ? Color.Warning : Color.Default)">@SegmentOverlapText(selectedSegment.OverlapState)</MudChip>
+                                            @if (selectedSegment.HasBoundaryWarning)
+                                            {
+                                                <MudChip T="string" Color="Color.Warning">@LanguageService.T("Documents.Review.Segment.BoundaryWarning")</MudChip>
+                                            }
+                                        </MudStack>
+                                        <MudStack Row="true" Spacing="1">
+                                            <MudNumericField T="int?" Value="@segmentDraftStartPage" ValueChanged="@SetSegmentBoundaryStart" Min="1" Immediate="true"
+                                                             Label="@LanguageService.T("Documents.Review.Segment.StartPage")" Disabled="@segmentBusy" />
+                                            <MudNumericField T="int?" Value="@segmentDraftEndPage" ValueChanged="@SetSegmentBoundaryEnd" Min="1" Immediate="true"
+                                                             Label="@LanguageService.T("Documents.Review.Segment.EndPage")" Disabled="@segmentBusy" />
+                                        </MudStack>
+                                        @if (!IsBoundaryRangeValid(segmentDraftStartPage, segmentDraftEndPage))
+                                        {
+                                            <MudAlert Severity="Severity.Error" Dense="true">@LanguageService.T("Documents.Review.Segment.InvalidRange")</MudAlert>
+                                        }
+                                        <MudTextField T="string" Value="@segmentDraftComment" ValueChanged="@SetSegmentBoundaryComment" Immediate="true"
+                                                      Label="@LanguageService.T("Documents.Review.Segment.Comment")" Disabled="@segmentBusy" />
+                                        <MudStack Row="true" Spacing="1">
+                                            <MudButton Variant="Variant.Outlined" OnClick="@ResetSegmentBoundaryDraft" Disabled="@segmentBusy">@LanguageService.T("Documents.Review.Reload")</MudButton>
+                                            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@SaveSegmentBoundaryAsync" Disabled="@(!CanSaveSegmentBoundary)">@LanguageService.T("Documents.Extraction.Save")</MudButton>
+                                        </MudStack>
+                                        @if (segmentHistory.Count > 0)
+                                        {
+                                            <MudText Typo="Typo.caption">@LanguageService.T("Documents.Review.History")</MudText>
+                                            @foreach (var entry in segmentHistory.Take(3))
+                                            {
+                                                <MudText Typo="Typo.caption">@(entry.At?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") ?? "-") - @(string.IsNullOrWhiteSpace(entry.Actor) ? "-" : entry.Actor) - @(string.IsNullOrWhiteSpace(entry.ReasonCode) ? (entry.EventType ?? "-") : entry.ReasonCode)</MudText>
+                                            }
+                                        }
+                                    </MudStack>
+                                }
+                            }
+                        </MudExpansionPanel>
+                    </MudExpansionPanels>
+                    <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center">
+                        <MudButton Variant="@(EffectiveSourceMode == ReviewEvidenceSourceMode.OriginalDocument ? Variant.Filled : Variant.Outlined)"
+                                   OnClick="@(() => SetSourceModeAsync(ReviewEvidenceSourceMode.OriginalDocument))"
+                                   Size="Size.Small">@LanguageService.T("Documents.Review.Source.Original")</MudButton>
+                        <MudButton Variant="@(EffectiveSourceMode == ReviewEvidenceSourceMode.XmlEvidence ? Variant.Filled : Variant.Outlined)"
+                                   Disabled="@(!HasXmlEvidence)"
+                                   OnClick="@(() => SetSourceModeAsync(ReviewEvidenceSourceMode.XmlEvidence))"
+                                   Size="Size.Small">@LanguageService.T("Documents.Review.Source.Xml")</MudButton>
+                        <MudButton Variant="@(EffectiveSourceMode == ReviewEvidenceSourceMode.TextEvidence ? Variant.Filled : Variant.Outlined)"
+                                   Disabled="@(!HasTextEvidence)"
+                                   OnClick="@(() => SetSourceModeAsync(ReviewEvidenceSourceMode.TextEvidence))"
+                                   Size="Size.Small">@LanguageService.T("Documents.Review.Source.Text")</MudButton>
+                    </MudStack>
+                    @if (sourceMode == ReviewEvidenceSourceMode.XmlEvidence && !HasXmlEvidence)
+                    {
+                        <MudAlert Severity="Severity.Info" Dense="true">@LanguageService.T("Documents.Workspace.CapabilityUnavailable")</MudAlert>
+                    }
+                    @if (sourceMode == ReviewEvidenceSourceMode.TextEvidence && !HasTextEvidence)
+                    {
+                        <MudAlert Severity="Severity.Info" Dense="true">@LanguageService.T("Documents.Workspace.CapabilityUnavailable")</MudAlert>
+                    }
+                </MudStack>
+
+                @if (EffectiveSourceMode == ReviewEvidenceSourceMode.OriginalDocument)
+                {
+                    <div class="document-review-viewer-panel">
+                        <DocumentViewer ContentUrl="@($"api/Documents/{DocumentId}/content")" ContentType="@CurrentQueueItem?.ContentType"
+                                        Overlays="@overlays" SelectedOverlayKey="@selectedFieldKey" SelectedOverlayKeyChanged="@SelectOverlay" />
+                    </div>
+                    @if (extraction is null && !loading)
+                    {
+                        <MudAlert Severity="Severity.Info">@LanguageService.T("Documents.Extraction.Empty")</MudAlert>
+                    }
+                    else if (extraction is not null && overlays.Count == 0)
+                    {
+                        <MudAlert Severity="Severity.Info">@LanguageService.T("Documents.Review.NoLayout")</MudAlert>
+                    }
+                }
+                else if (EffectiveSourceMode == ReviewEvidenceSourceMode.XmlEvidence)
+                {
+                    <MudPaper Outlined="true" Class="pa-2 document-review-source-panel">
+                        <MudText Typo="Typo.subtitle2">@LanguageService.T("Documents.Review.Source.Xml")</MudText>
+                        @if (SelectedFieldXmlPath is { } selectedXmlPath)
+                        {
+                            <MudAlert Severity="Severity.Info" Dense="true">@LanguageService.T("Documents.Review.Source.XmlPath"): @selectedXmlPath</MudAlert>
+                        }
+                        @if (!XmlEvidenceFields.Any())
+                        {
+                            <MudText Typo="Typo.caption">@LanguageService.T("Documents.Workspace.CapabilityUnavailable")</MudText>
+                        }
+                        else
+                        {
+                            <MudSimpleTable Dense="true">
+                                <thead>
+                                    <tr>
+                                        <th>@LanguageService.T("Documents.Extraction.Field")</th>
+                                        <th>@LanguageService.T("Documents.Review.Source.XmlPath")</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var field in XmlEvidenceFields)
+                                    {
+                                        <tr class="@(DocumentReviewMapping.Key(field) == selectedFieldKey ? "mud-theme-primary" : null)">
+                                            <td>
+                                                <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="@(() => SelectField(DocumentReviewMapping.Key(field)))">@LanguageService.T(FieldLabel(field))</MudButton>
+                                            </td>
+                                            <td>@field.XmlPath</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </MudSimpleTable>
+                        }
+                    </MudPaper>
+                }
+                else if (EffectiveSourceMode == ReviewEvidenceSourceMode.TextEvidence)
+                {
+                    <MudPaper Outlined="true" Class="pa-2 document-review-source-panel">
+                        <HighlightedTextView Text="@(extraction?.AnalysisContent ?? extraction?.ExtractedText)" Highlights="@highlights"
+                                             SelectedKey="@selectedFieldKey" SelectedKeyChanged="@SelectField" MaxHeight="60vh" />
+                    </MudPaper>
+                }
+            }
+            else if (!loading)
+            {
+                <MudAlert Severity="Severity.Info">@LanguageService.T("Documents.Extraction.Empty")</MudAlert>
+            }
+        </MainContent>
+        <DetailContent>
+            @if (extraction is not null)
+            {
+                <MudStack Spacing="1" Class="document-review-classification">
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Class="document-review-classification-title-row">
+                        <ConfidenceIndicator Value="@extraction.ClassificationConfidence" Variant="ConfidenceIndicatorVariant.Ring" />
+                        <MudText Class="document-review-category-name" title="@CurrentCategoryName">@CurrentCategoryName</MudText>
+                    </MudStack>
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Class="document-review-classification-chip-row">
+                        <MudChip T="string" Class="document-review-meta-chip">@LanguageService.T($"Documents.Type.{CurrentCategory?.DocumentType ?? extraction.DetectedType}")</MudChip>
+                        <MudChip T="string" Class="document-review-meta-chip">@LanguageService.T($"DocumentCategory.Direction.{CurrentCategory?.Direction ?? DocumentDirection.None}")</MudChip>
+                        <MudChip T="string" Class="document-review-meta-chip">@LanguageService.T($"Documents.Review.{extraction.ApprovalStatus}")</MudChip>
+                        @if (!string.IsNullOrWhiteSpace(extraction.ClassificationOutcome))
+                        {
+                            <MudChip T="string" Color="Color.Secondary" Class="document-review-meta-chip">@ClassificationOutcomeText(extraction.ClassificationOutcome)</MudChip>
+                        }
+                        @if (ClassificationReasonText(extraction.ClassificationReasonCode) is { } reason)
+                        {
+                            <MudChip T="string" Color="Color.Info" Class="document-review-meta-chip">@reason</MudChip>
+                        }
+                        @if (CurrentCategory?.IsAiSuggested == true || CurrentQueueItem?.IsCategoryAiSuggested == true || !string.IsNullOrWhiteSpace(extraction.SuggestedCategoryName))
+                        {
+                            <MudLink Href="/crm/documents/category" Class="document-review-category-link">
+                                <MudChip T="string" Color="Color.Info" Class="document-review-meta-chip">@LanguageService.T("Documents.Review.AiProposed")</MudChip>
+                            </MudLink>
+                        }
+                    </MudStack>
+                    @if (ClassificationPromptKey is { } promptKey)
+                    {
+                        <MudAlert Severity="Severity.Warning" Dense="true" Class="document-review-classification-alert">@LanguageService.T(promptKey)</MudAlert>
+                    }
+                    <div class="@(CategorySelectionChanged ? "document-review-category-pending-save" : null)">
+                        <ExtendedMudSelectAdvanced TItem="ReadDocumentCategoryDto" TValue="Guid?"
+                                                   Value="@categoryId"
+                                                   ValueChanged="@ChangeCategory"
+                                                   Disabled="@(Locked || busy)"
+                                                   Label="@LanguageService.T("Documents.Review.ChangeCategory")"
+                                                   Clearable="true"
+                                                   Items="categories.Where(c => c.IsActive && !c.IsDeleted).ToArray()"
+                                                   ValueSelector="category => (Guid?)category.Id"
+                                                   TextSelector="category => category.Name" />
+                    </div>
+                    @if (CategorySelectionChanged)
+                    {
+                        <MudAlert Severity="Severity.Warning" Dense="true" Class="document-review-classification-alert">@LanguageService.T("Documents.Review.SaveCategoryBeforeApprove")</MudAlert>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(extraction.SuggestedCategoryName))
+                    {
+                        <MudTextField T="string" Value="@extraction.SuggestedCategoryName" ValueChanged="@ChangeSuggestedCategory" Immediate="true"
+                                      Disabled="@(Locked || busy)" Label="@LanguageService.T("Documents.Extraction.SuggestedCategory")" />
+                    }
+                    @foreach (var hint in extraction.Hints.Where(h => h.FieldKey is null))
+                    {
+                        <MudAlert Severity="@HintSeverity(hint)">@TranslateHint(hint)</MudAlert>
+                    }
+                </MudStack>
+                <MudTabs KeepPanelsAlive="true">
+                    <MudTabPanel Text="@LanguageService.T("Documents.Review.Fields")">
+                        <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="document-review-fields-toolbar">
+                            <MudButton OnClick="@ConfirmFieldAsync" Disabled="@(Locked || busy || SelectedField is null)">
+                                @LanguageService.T("Documents.Review.ConfirmField")
+                            </MudButton>
+                            <MudSwitch T="bool" Value="@hideConfirmedFields" ValueChanged="@SetHideConfirmedFields"
+                                       Disabled="@(Locked || busy)" Label="@LanguageService.T("Documents.Review.HideConfirmedFields")" />
+                        </MudStack>
+                        <div class="document-review-fields-container">
+                            <ReviewFieldList TField="ReadDocumentExtractedFieldDto" @key="extraction"
+                                             Items="@FieldListRoots" KeySelector="@DocumentReviewMapping.Key"
+                                             LabelSelector="@FieldLabel"
+                                             GroupSelector="@FieldGroup"
+                                             GroupOrderSelector="@FieldGroupOrder"
+                                             ValueSelector="@FieldDraft"
+                                             ConfidenceSelector="@(f => f.Confidence)" HintsSelector="@FieldHints" ChildrenSelector="@FieldListChildren"
+                                             LowConfidenceThreshold="@LowConfidenceThreshold" ReadOnly="@(Locked || busy)"
+                                             SelectedKey="@selectedFieldKey" SelectedKeyChanged="@SelectField" OnFieldChanged="@FieldChanged">
+                                <EditTemplate Context="editor">
+                                    @if (MonetaryFieldText(editor.Field) is { } monetaryField)
+                                    {
+                                        <MudAlert Severity="Severity.Info" Dense="true" Class="document-review-classification-alert">@LanguageService.T("Documents.Monetary.FieldValue"): @monetaryField</MudAlert>
+                                    }
+                                    <MudTextField T="string" Value="@editor.Field.Value" Disabled="@editor.ReadOnly" Immediate="true"
+                                                  ValueChanged="@(value => editor.SetValueAsync(JsonSerializer.Serialize(new string?[] { value, editor.Field.NormalizedValue })))"
+                                                  Label="@LanguageService.T("Documents.Extraction.Value")" />
+                                    <MudTextField T="string" Value="@editor.Field.NormalizedValue" Disabled="@editor.ReadOnly" Immediate="true"
+                                                  ValueChanged="@(value => editor.SetValueAsync(JsonSerializer.Serialize(new string?[] { editor.Field.Value, value })))"
+                                                  Label="@LanguageService.T("Documents.Extraction.Normalized")" />
+                                    <MudButton OnClick="@(() => ConfirmFieldByIdAsync(editor.Field.Id))" Disabled="@(editor.ReadOnly || busy || editor.Field.IsConfirmed)"
+                                               Variant="Variant.Outlined" Color="Color.Success" Size="Size.Small">
+                                        @LanguageService.T("Documents.Review.ConfirmField")
+                                    </MudButton>
+                                </EditTemplate>
+                            </ReviewFieldList>
+                        </div>
+                    </MudTabPanel>
+                    <MudTabPanel Text="@LanguageService.T("Documents.Review.LineItems")">
+                        <TreeList TItem="ReadDocumentExtractedFieldDto" @ref="lineItemsTree" Items="@HierarchicalLineItemRoots" ChildrenSelector="@Children"
+                                  Columns="@(Array.Empty<Razor.Components.GenericGrid.GridColumn>())"
+                                  ItemKeySelector="@(f => DocumentReviewMapping.Key(f))" EnableFiltering="false"
+                                  SelectionMode="TreeListSelectionMode.Single" SelectedItems="@SelectedTreeFields"
+                                  SelectedItemsChanged="@SelectTreeFields"
+                                  Virtualize="false" Height="60vh" OnRowClick="@SelectTreeField" OnRowFocus="@SelectTreeField"
+                                  RowClassSelector="@(node => DocumentReviewMapping.Key(node.Item) == selectedFieldKey ? "mud-theme-primary" : "")">
+                            <RowTemplate Context="node">
+                                <MudText>@LanguageService.T(FieldLabel(node.Item))</MudText>
+                                <MudText>@(node.Item.NormalizedValue ?? node.Item.Value)</MudText>
+                                <ConfidenceIndicator Value="@node.Item.Confidence" Size="Size.Small" />
+                                @foreach (var hint in FieldHints(node.Item))
+                                {
+                                    <MudText Color="@(hint.Severity == Severity.Error ? Color.Error : Color.Warning)">@hint.Text</MudText>
+                                }
+                            </RowTemplate>
+                        </TreeList>
+                        @foreach (var table in TableRoots.Where(IsGenericLayoutTable))
+                        {
+                            <MudStack Class="document-review-layout-table" Spacing="1">
+                                <MudText Typo="Typo.subtitle1">@LayoutTableIndexLabel(table)</MudText>
+                                <MudSimpleTable Dense="true" Hover="true">
+                                    <tbody>
+                                        @foreach (var row in TableRows(table))
+                                        {
+                                            <tr>
+                                                @if (row.TableRowIndex is not null)
+                                                {
+                                                    <td><MudText Typo="Typo.caption">@LayoutTableRowStableLabel(row)</MudText></td>
+                                                }
+                                                @foreach (var cell in TableCells(row))
+                                                {
+                                                    <td>
+                                                        <MudText>@TableCellLabel(cell)</MudText>
+                                                        <MudText>@TableCellValue(cell)</MudText>
+                                                    </td>
+                                                }
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </MudSimpleTable>
+                            </MudStack>
+                        }
+                    </MudTabPanel>
+                    <MudTabPanel Text="@LanguageService.T("Documents.Review.OcrText")">
+                        <HighlightedTextView Text="@(extraction.AnalysisContent ?? extraction.ExtractedText)" Highlights="@highlights"
+                                             SelectedKey="@selectedFieldKey" SelectedKeyChanged="@SelectField" MaxHeight="60vh" />
+                    </MudTabPanel>
+                    <MudTabPanel Text="@LanguageService.T("Documents.Review.Positions")">
+                        @if (SelectedField is null)
+                        {
+                            <MudAlert Severity="Severity.Info" Dense="true">@LanguageService.T("Documents.Review.SelectFieldToInspect")</MudAlert>
+                        }
+                        else
+                        {
+                            <MudStack Spacing="1">
+                                <MudText Typo="Typo.subtitle2">@LanguageService.T(FieldLabel(SelectedField))</MudText>
+                                @if (SelectedFieldXmlPath is { } xmlPath)
+                                {
+                                    <MudText Typo="Typo.caption">@LanguageService.T("Documents.Review.Source.XmlPath"): @xmlPath</MudText>
+                                }
+                                <MudText Typo="Typo.caption">@LanguageService.T("Documents.Review.EvidenceKind"): @SelectedField.EvidenceKind</MudText>
+                                @if (!SelectedFieldRegions.Any())
+                                {
+                                    <MudText Typo="Typo.caption">@LanguageService.T("Documents.Review.NoLayout")</MudText>
+                                }
+                                else
+                                {
+                                    @foreach (var region in SelectedFieldRegions)
+                                    {
+                                        <MudText Typo="Typo.caption">@LanguageService.T("Documents.Review.Page"): @region.PageNumber (@LanguageService.T("Documents.Review.RegionPoints"): @region.Polygon.Count)</MudText>
+                                    }
+                                }
+                                @if (!SelectedFieldSpans.Any())
+                                {
+                                    <MudText Typo="Typo.caption">@LanguageService.T("Documents.Workspace.CapabilityUnavailable")</MudText>
+                                }
+                                else
+                                {
+                                    @foreach (var span in SelectedFieldSpans)
+                                    {
+                                        <MudText Typo="Typo.caption">@LanguageService.T("Documents.Review.TextSpan"): @span.Offset + @span.Length</MudText>
+                                    }
+                                }
+                            </MudStack>
+                        }
+                    </MudTabPanel>
+                </MudTabs>
+            }
+        </DetailContent>
+        <Actions>
+            <MudText Typo="Typo.caption">@LanguageService.T("Documents.Review.AcceptanceNonFinancial")</MudText>
+            <MudButton OnClick="@(() => NavigateAsync(ReviewNavigationDirection.Previous))" Disabled="@(busy || loading || neighbours?.PreviousDocumentId is null)"
+                       StartIcon="@Icons.Material.Filled.NavigateBefore">@LanguageService.T("Documents.Review.Previous")</MudButton>
+            <MudButton OnClick="@(() => NavigateAsync(ReviewNavigationDirection.Next))" Disabled="@(busy || loading || neighbours?.NextDocumentId is null)"
+                       EndIcon="@Icons.Material.Filled.NavigateNext">@LanguageService.T("Documents.Review.Next")</MudButton>
+            <MudTooltip Text="@LanguageService.T(ApprovalBlockKey)">
+                <span><MudButton OnClick="@ApproveAsync" Disabled="@(!CanApprove)" Color="Color.Success">@LanguageService.T("Documents.Extraction.Approve")</MudButton></span>
+            </MudTooltip>
+             <ComponentAuthorize HasPermission="DocumentReject">
+                <MudButton  OnClick="@OpenRejectAsync" Disabled="@(Locked || busy || extraction is null)" Color="Color.Error">@LanguageService.T("Documents.Extraction.Reject")</MudButton>
+            </ComponentAuthorize>
+            <MudButton OnClick="@SaveAsync" Disabled="@(Locked || busy || !dirty)" Color="Color.Primary">@LanguageService.T("Documents.Extraction.Save")</MudButton>
+            <MudButton OnClick="@ConfirmFieldAsync" Disabled="@(Locked || busy || SelectedField is null)">@LanguageService.T("Documents.Review.ConfirmField")</MudButton>
+            <MudSwitch T="bool" Value="@autoAdvance" ValueChanged="@SetAutoAdvanceAsync"
+                       Disabled="@busy" Label="@LanguageService.T("Documents.Review.AutoAdvance")" />
+            <MudButton OnClick="@RefreshFromServerAsync" Disabled="@busy">@LanguageService.T("Documents.Review.Refresh")</MudButton>
+            @if (dirty && lastRemoteUpdateAt is { } staleAt)
+            {
+                <MudText Typo="Typo.caption">@LanguageService.T("Documents.Review.DraftStaleRemoteUpdate") (@staleAt.ToLocalTime())</MudText>
+            }
+        </Actions>
+    </ReviewWorkspace>
+    </div>
+}

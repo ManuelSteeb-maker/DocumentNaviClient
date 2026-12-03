@@ -1,0 +1,109 @@
+/* The framework navigation indexes only loaded items. This page uses complete server neighbours instead. */
+.document-review-page ::deep .rw-position,
+.document-review-page ::deep .rw-previous,
+.document-review-page ::deep .rw-next {
+    display: none;
+}
+
+.document-review-page ::deep .document-review-classification-title-row {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    min-width: 0;
+}
+
+.document-review-page ::deep .document-review-classification-chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+}
+
+.document-review-page ::deep .document-review-category-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.document-review-page ::deep .document-review-meta-chip,
+.document-review-page ::deep .document-review-category-link {
+    white-space: nowrap;
+}
+
+.document-review-page ::deep .document-review-category-link {
+    text-decoration: none;
+    display: inline-flex;
+}
+
+.document-review-page ::deep .document-review-classification-alert {
+    margin-top: 0.25rem;
+}
+
+.document-review-page ::deep .document-review-category-pending-save {
+    border: 1px solid rgba(220, 53, 69, 0.45);
+    background: rgba(220, 53, 69, 0.08);
+    border-radius: 4px;
+    padding: 0.25rem;
+}
+
+.document-review-page .document-review-viewer-panel {
+    position: sticky;
+    top: 5.5rem;
+    height: calc(100vh - 6.5rem);
+    align-self: flex-start;
+}
+
+.document-review-page ::deep .document-review-fields-toolbar {
+    margin-bottom: 0.75rem;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.document-review-page ::deep .document-review-queue-badges {
+    margin-top: 0.25rem;
+    flex-wrap: wrap;
+}
+
+.document-review-page ::deep .document-review-source-switcher {
+    margin-bottom: 0.5rem;
+}
+
+.document-review-page ::deep .document-review-source-panel {
+    max-height: calc(100vh - 8rem);
+    overflow: auto;
+}
+
+.document-review-page ::deep .document-review-segment-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.document-review-page ::deep .document-review-segment-chip {
+    white-space: nowrap;
+}
+
+.document-review-page ::deep .document-review-segment-editor {
+    margin-top: 0.5rem;
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    border-radius: 4px;
+    padding: 0.5rem;
+    background: rgba(0, 0, 0, 0.015);
+}
+
+.document-review-page .document-review-viewer-panel ::deep > * {
+    height: 100%;
+}
+
+.document-review-page ::deep .document-review-header-tools-menu {
+    margin-left: 0.5rem;
+}
+
+.document-review-page ::deep .document-review-header-tools-panel {
+    min-width: 22rem;
+    max-width: 26rem;
+}
+

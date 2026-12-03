@@ -1,0 +1,86 @@
+@page "/crm/documents/released-data"
+@using Microsoft.AspNetCore.Authorization
+@using Razor.Components.Common
+@attribute [Authorize(Roles = "admin")]
+@attribute [Menu("Nav.DocumentReleasedData", Workspace = "Nav.Documents", WorkspaceOrder = 32, Icon = Icons.Material.Filled.DatasetLinked, Order = 32, GroupOrder = 20)]
+@inherits Base
+
+<PageTitle>@LanguageService.T("Nav.DocumentReleasedData")</PageTitle>
+
+<PermissionGatePanel HasAccess="@CanAccessReleasedData"
+					 DeniedMessage="@LanguageService.T("Documents.Error.Authorization")">
+	<MudPaper Class="pa-4">
+		<MudText Typo="Typo.h4">@LanguageService.T("Nav.DocumentReleasedData")</MudText>
+		<MudText Typo="Typo.body1" Class="mt-2">@LanguageService.T("Documents.ReleasedData.Description")</MudText>
+
+		@if (!HasReleasedDataQueryCapability)
+		{
+			<MudAlert Severity="Severity.Info" Dense="true" Class="mt-4">@LanguageService.T("Documents.Workspace.CapabilityUnavailable")</MudAlert>
+		}
+
+		<MudDivider Class="my-4" />
+
+		<MudText Typo="Typo.h6">@LanguageService.T("Documents.ReleasedData.AcceptedLookup")</MudText>
+		<MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Class="mt-2">
+			<MudTextField T="string"
+						  Label="@LanguageService.T("Documents.ReleasedData.DocumentId")"
+						  Placeholder="@LanguageService.T("Documents.ReleasedData.DocumentId")"
+						  Immediate="true"
+						  Value="@(acceptedDocumentId?.ToString())"
+						  ValueChanged="OnAcceptedDocumentIdChanged"
+						  Variant="Variant.Outlined" />
+		</MudStack>
+
+		@if (loadingAcceptedExtraction)
+		{
+			<MudProgressCircular Class="mt-4" Color="Color.Primary" Indeterminate="true" />
+		}
+		else if (!string.IsNullOrWhiteSpace(releasedDataErrorKey))
+		{
+			<MudAlert Severity="Severity.Warning" Dense="true" Class="mt-4">@LanguageService.T(releasedDataErrorKey)</MudAlert>
+		}
+		else if (acceptedExtraction is not null)
+		{
+			<MudGrid Class="mt-2">
+				<MudItem xs="12" md="6">
+					<MudText Typo="Typo.body2">@LanguageService.T("Documents.ReleasedData.Category")</MudText>
+					<MudText Typo="Typo.body1">@(acceptedExtraction.SuggestedCategoryName ?? "-")</MudText>
+				</MudItem>
+				<MudItem xs="12" md="6">
+					<MudText Typo="Typo.body2">@LanguageService.T("Documents.ReleasedData.Run")</MudText>
+					<MudText Typo="Typo.body1">@acceptedExtraction.RunNumber</MudText>
+				</MudItem>
+				<MudItem xs="12" md="6">
+					<MudText Typo="Typo.body2">@LanguageService.T("Documents.ReleasedData.Approval")</MudText>
+					<MudText Typo="Typo.body1">@LanguageService.T($"Documents.Review.{acceptedExtraction.ApprovalStatus}")</MudText>
+				</MudItem>
+				<MudItem xs="12" md="6">
+					<MudText Typo="Typo.body2">@LanguageService.T("Documents.ReleasedData.Amount")</MudText>
+					<MudText Typo="Typo.body1">@(acceptedExtraction.TotalAmount is { } amount ? $"{amount} {acceptedExtraction.Currency}" : "-")</MudText>
+				</MudItem>
+			</MudGrid>
+
+			<MudStack Row="true" Justify="Justify.FlexEnd" Class="mt-3">
+				<MudButton Variant="Variant.Outlined"
+						   Color="Color.Primary"
+						   Href="@($"/crm/documents/optional-workflow/{acceptedExtraction.DocumentId}")"
+						   StartIcon="@Icons.Material.Filled.AccountTree">@LanguageService.T("Documents.OptionalWorkflow.Open")</MudButton>
+			</MudStack>
+
+			<MudTable Dense="true" Hover="true" Class="mt-4" Items="acceptedExtraction.Fields">
+				<HeaderContent>
+					<MudTh>@LanguageService.T("Documents.ReleasedData.Field")</MudTh>
+					<MudTh>@LanguageService.T("Documents.ReleasedData.Raw")</MudTh>
+					<MudTh>@LanguageService.T("Documents.ReleasedData.Normalized")</MudTh>
+					<MudTh>@LanguageService.T("Documents.ReleasedData.Typed")</MudTh>
+				</HeaderContent>
+				<RowTemplate>
+					<MudTd DataLabel="Field">@context.FieldKey</MudTd>
+					<MudTd DataLabel="Raw">@context.Value</MudTd>
+					<MudTd DataLabel="Normalized">@(context.NormalizedValue ?? "-")</MudTd>
+					<MudTd DataLabel="Typed">@(context.TypedValue ?? "-")</MudTd>
+				</RowTemplate>
+			</MudTable>
+		}
+	</MudPaper>
+</PermissionGatePanel>

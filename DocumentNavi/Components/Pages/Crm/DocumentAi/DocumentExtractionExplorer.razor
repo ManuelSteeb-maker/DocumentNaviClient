@@ -1,0 +1,316 @@
+@namespace DocumentNavi.Components.Pages.Crm.DocumentAi
+@using Razor.Components.Common
+@using Razor.Components.Indicators
+@using Razor.Components.TreeList
+@using Razor.Components.ExtendedControlls.ExtendedSelector
+@using DocumentNavi.Models.Crm
+@inherits Base
+
+<MudStack Spacing="2">
+	<MudStack Row="true" Class="mb-2" AlignItems="AlignItems.Center">
+		<MudButton Variant="Variant.Filled"
+				   Color="Color.Success"
+				   Disabled="@(SelectedItems.Count == 0 || IsBulkReviewing)"
+				   OnClick="@OnBulkApprove">@LanguageService.T("Documents.BulkReview.Approve")</MudButton>
+		<MudButton Variant="Variant.Filled"
+				   Color="Color.Error"
+				   Disabled="@(SelectedItems.Count == 0 || IsBulkReviewing)"
+				   OnClick="@OnBulkReject">@LanguageService.T("Documents.BulkReview.Reject")</MudButton>
+		<MudButton Variant="Variant.Filled"
+				   Color="Color.Info"
+				   Disabled="@(SelectedItems.Count == 0 || IsBulkReviewing || IsReevaluating)"
+				   OnClick="@OnReevaluateSelectedCategories">@LanguageService.T("Documents.Reevaluation.Start")</MudButton>
+		<MudButton Variant="Variant.Outlined"
+				   Disabled="@(SelectedItems.Count == 0)"
+				   OnClick="@OnClearSelection">@LanguageService.T("Documents.BulkReview.Clear")</MudButton>
+		<MudButton Variant="Variant.Outlined" OnClick="ExpandAllAsync">@LanguageService.T("Documents.Extraction.ExpandAll")</MudButton>
+		<MudButton Variant="Variant.Outlined" OnClick="CollapseAllAsync">@LanguageService.T("Documents.Extraction.CollapseAll")</MudButton>
+		<MudText Typo="Typo.body2">@SelectedItems.Count / @MaxSelection</MudText>
+		<MudSwitch T="bool"
+				   Value="ShowPendingOnly"
+				   ValueChanged="OnShowPendingOnlyChangedAsync"
+				   Color="Color.Primary"
+				   Label="@LanguageService.T("Documents.Extraction.PendingOnly")" />
+	</MudStack>
+
+	<MudStack Row="true" Class="mb-2" AlignItems="AlignItems.Center">
+		<MudTextField T="string"
+					  Value="SearchText"
+					  ValueChanged="OnSearchTextChangedAsync"
+					  Immediate="false"
+					  Label="@LanguageService.T("Documents.Extraction.Search")" />
+		<ExtendedMudSelectAdvanced TItem="DocumentDirection" TValue="DocumentDirection?"
+						   Value="Direction"
+						   ValueChanged="OnDirectionChangedAsync"
+						   Clearable="true"
+						   Label="@LanguageService.T("Documents.Extraction.Direction")"
+						   Items="Enum.GetValues<DocumentDirection>()"
+						   ValueSelector="direction => direction"
+						   TextSelector="direction => direction.ToString()" />
+		<MudDatePicker Date="From"
+					   DateChanged="OnFromChangedAsync"
+					   Label="@LanguageService.T("Documents.Extraction.From")" />
+		<MudDatePicker Date="To"
+					   DateChanged="OnToChangedAsync"
+					   Label="@LanguageService.T("Documents.Extraction.To")" />
+	</MudStack>
+
+	<TreeList @ref="extractionTree"
+			  @key="TreeVersion"
+			  TItem="ExtractionTreeNode"
+			  Items="Items"
+			  LoadChildrenAsync="LoadChildrenAsync"
+			  HasChildrenSelector="HasChildrenSelector"
+			  ItemKeySelector="ItemKeySelector"
+			  SelectionMode="TreeListSelectionMode.Multiple"
+			  SelectableSelector="SelectableSelector"
+			  MaxSelection="MaxSelection"
+			  SelectedItems="SelectedItems"
+			  SelectedItemsChanged="OnSelectedItemsChangedAsync"
+			  SettingsKey="extraction-tree"
+			  Virtualize="false"
+			  Height="60vh">
+		<RowTemplate Context="node">
+			@if (node.Item.Kind == ExtractionNodeKind.Category)
+			{
+				var category = node.Item.Category!;
+				var isUnclassified = category.CategoryId is null;
+				<MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+					<MudText Typo="Typo.subtitle2" Color="@(isUnclassified ? Color.Error : Color.Default)">
+						@(category.CategoryName is { Length: > 0 } name ? name : LanguageService.T("Documents.Extraction.Unclassified"))
+					</MudText>
+					@if (category.IsAiSuggested)
+					{
+						<MudChip T="string" Size="Size.Small" Color="Color.Secondary" Variant="Variant.Outlined">@LanguageService.T("Documents.Extraction.AiProposed")</MudChip>
+					}
+					<MudChip T="string" Size="Size.Small" Variant="Variant.Text">@category.DocumentCount</MudChip>
+					@if (category.AverageConfidence is { } average)
+					{
+						<MudText Typo="Typo.caption">@LanguageService.T("Documents.Extraction.AverageConfidence"): @average.ToString("P0")</MudText>
+					}
+					<MudText Typo="Typo.caption">@LanguageService.T("Documents.Extraction.Pending"): @category.PendingCount</MudText>
+					@if (category.TotalAmount is { } total)
+					{
+						<MudText Typo="Typo.caption">@total.ToString("N2") @category.Currency</MudText>
+					}
+					@if (category.LastExtractedAt != default)
+					{
+						<MudText Typo="Typo.caption">@category.LastExtractedAt.ToLocalTime().ToString("g")</MudText>
+					}
+				</MudStack>
+			}
+			else if (node.Item.Kind == ExtractionNodeKind.Document)
+			{
+				var document = node.Item.Document!;
+				<MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+					<MudText Typo="Typo.body2">@document.DocumentTitle</MudText>
+					<ConfidenceIndicator Value="@document.ClassificationConfidence" Variant="ConfidenceIndicatorVariant.Bar" Thresholds="@DocumentPipeline.ReviewThresholds" />
+						<MudText Typo="Typo.caption">@document.ExtractedAt.ToLocalTime().ToString("g")</MudText>
+						<MudButton Href="@($"/crm/documents/review/{document.DocumentId}?facet=pending")" Size="Size.Small">@LanguageService.T("Documents.OpenReview")</MudButton>
+					</MudStack>
+			}
+			else
+			{
+				var field = node.Item.Field!;
+				<MudText Typo="Typo.caption">@field.FieldKey: @field.Value</MudText>
+			}
+		</RowTemplate>
+	</TreeList>
+
+	<MudPaper Class="pa-3 mt-3" Outlined="true">
+		<MudText Typo="Typo.subtitle2">@LanguageService.T("Documents.Extraction.CategoryDecision.Title")</MudText>
+		<MudText Typo="Typo.body2">@LanguageService.T("Documents.Extraction.CategoryDecision.Selected"): @SelectedAiCategoryCount</MudText>
+		<MudStack Row="true" Class="mt-2">
+			<MudButton Variant="Variant.Filled" Color="Color.Success" Size="Size.Small"
+					   Disabled="@(SelectedAiCategoryCount == 0 || IsBulkReviewing)"
+					   OnClick="@(() => ReviewSelectedAiCategoriesAsync(DocumentApprovalStatus.Approved))">@LanguageService.T("Documents.BulkReview.Approve")</MudButton>
+			<MudButton Variant="Variant.Filled" Color="Color.Error" Size="Size.Small"
+					   Disabled="@(SelectedAiCategoryCount == 0 || IsBulkReviewing)"
+					   OnClick="@(() => ReviewSelectedAiCategoriesAsync(DocumentApprovalStatus.Rejected))">@LanguageService.T("Documents.BulkReview.Reject")</MudButton>
+		</MudStack>
+	</MudPaper>
+</MudStack>
+
+@code {
+	private TreeList<ExtractionTreeNode>? extractionTree;
+
+	/// <summary>
+	/// Root extraction category nodes displayed in the explorer tree.
+	/// </summary>
+	[Parameter]
+	public IReadOnlyList<ExtractionTreeNode> Items { get; set; } = [];
+
+	/// <summary>
+	/// Version key used to reset the tree component state.
+	/// </summary>
+	[Parameter]
+	public int TreeVersion { get; set; }
+
+	/// <summary>
+	/// Selected extraction nodes.
+	/// </summary>
+	[Parameter]
+	public IReadOnlyCollection<ExtractionTreeNode> SelectedItems { get; set; } = [];
+
+	/// <summary>
+	/// Callback triggered when selected extraction nodes change.
+	/// </summary>
+	[Parameter]
+	public EventCallback<IReadOnlyCollection<ExtractionTreeNode>> SelectedItemsChanged { get; set; }
+
+	/// <summary>
+	/// Maximum number of selectable nodes.
+	/// </summary>
+	[Parameter]
+	public int MaxSelection { get; set; }
+
+	/// <summary>
+	/// Pending-only filter value.
+	/// </summary>
+	[Parameter]
+	public bool ShowPendingOnly { get; set; }
+
+	/// <summary>
+	/// Callback for pending-only filter changes.
+	/// </summary>
+	[Parameter]
+	public EventCallback<bool> ShowPendingOnlyChanged { get; set; }
+
+	/// <summary>
+	/// Extraction text filter value.
+	/// </summary>
+	[Parameter]
+	public string? SearchText { get; set; }
+
+	/// <summary>
+	/// Callback for extraction text filter changes.
+	/// </summary>
+	[Parameter]
+	public EventCallback<string?> SearchTextChanged { get; set; }
+
+	/// <summary>
+	/// Extraction direction filter value.
+	/// </summary>
+	[Parameter]
+	public DocumentDirection? Direction { get; set; }
+
+	/// <summary>
+	/// Callback for extraction direction filter changes.
+	/// </summary>
+	[Parameter]
+	public EventCallback<DocumentDirection?> DirectionChanged { get; set; }
+
+	/// <summary>
+	/// Extraction start date filter value.
+	/// </summary>
+	[Parameter]
+	public DateTime? From { get; set; }
+
+	/// <summary>
+	/// Callback for extraction start date changes.
+	/// </summary>
+	[Parameter]
+	public EventCallback<DateTime?> FromChanged { get; set; }
+
+	/// <summary>
+	/// Extraction end date filter value.
+	/// </summary>
+	[Parameter]
+	public DateTime? To { get; set; }
+
+	/// <summary>
+	/// Callback for extraction end date changes.
+	/// </summary>
+	[Parameter]
+	public EventCallback<DateTime?> ToChanged { get; set; }
+
+	/// <summary>
+	/// Busy state for bulk review actions.
+	/// </summary>
+	[Parameter]
+	public bool IsBulkReviewing { get; set; }
+
+	/// <summary>
+	/// Busy state for reevaluation actions.
+	/// </summary>
+	[Parameter]
+	public bool IsReevaluating { get; set; }
+
+	/// <summary>
+	/// Current number of selected AI-suggested categories.
+	/// </summary>
+	[Parameter]
+	public int SelectedAiCategoryCount { get; set; }
+
+	/// <summary>
+	/// Callback for bulk approve action.
+	/// </summary>
+	[Parameter]
+	public EventCallback OnBulkApprove { get; set; }
+
+	/// <summary>
+	/// Callback for bulk reject action.
+	/// </summary>
+	[Parameter]
+	public EventCallback OnBulkReject { get; set; }
+
+	/// <summary>
+	/// Callback for reevaluate selected categories action.
+	/// </summary>
+	[Parameter]
+	public EventCallback OnReevaluateSelectedCategories { get; set; }
+
+	/// <summary>
+	/// Callback for clearing selection.
+	/// </summary>
+	[Parameter]
+	public EventCallback OnClearSelection { get; set; }
+
+	/// <summary>
+	/// Callback for reviewing selected AI categories.
+	/// </summary>
+	[Parameter]
+	public EventCallback<DocumentApprovalStatus> OnReviewSelectedAiCategories { get; set; }
+
+	/// <summary>
+	/// Async loader for tree children.
+	/// </summary>
+	[Parameter]
+	public Func<ExtractionTreeNode, CancellationToken, Task<IReadOnlyList<ExtractionTreeNode>>> LoadChildrenAsync { get; set; } = static (_, _) => Task.FromResult<IReadOnlyList<ExtractionTreeNode>>([]);
+
+	/// <summary>
+	/// Selector indicating whether a node has children.
+	/// </summary>
+	[Parameter]
+	public Func<ExtractionTreeNode, bool> HasChildrenSelector { get; set; } = static _ => false;
+
+	/// <summary>
+	/// Selector for stable node keys.
+	/// </summary>
+	[Parameter]
+	public Func<ExtractionTreeNode, string> ItemKeySelector { get; set; } = static node => node.Key;
+
+	/// <summary>
+	/// Selector indicating whether a node is selectable.
+	/// </summary>
+	[Parameter]
+	public Func<ExtractionTreeNode, bool> SelectableSelector { get; set; } = static _ => true;
+
+	private Task OnShowPendingOnlyChangedAsync(bool value) => ShowPendingOnlyChanged.InvokeAsync(value);
+
+	private Task OnSearchTextChangedAsync(string? value) => SearchTextChanged.InvokeAsync(value);
+
+	private Task OnDirectionChangedAsync(DocumentDirection? value) => DirectionChanged.InvokeAsync(value);
+
+	private Task OnFromChangedAsync(DateTime? value) => FromChanged.InvokeAsync(value);
+
+	private Task OnToChangedAsync(DateTime? value) => ToChanged.InvokeAsync(value);
+
+	private Task OnSelectedItemsChangedAsync(IReadOnlyCollection<ExtractionTreeNode> nodes) => SelectedItemsChanged.InvokeAsync(nodes);
+
+	private Task ReviewSelectedAiCategoriesAsync(DocumentApprovalStatus status) => OnReviewSelectedAiCategories.InvokeAsync(status);
+
+	private Task ExpandAllAsync() => extractionTree is null ? Task.CompletedTask : extractionTree.ExpandAllAsync();
+
+	private Task CollapseAllAsync() => extractionTree is null ? Task.CompletedTask : extractionTree.CollapseAllAsync();
+}

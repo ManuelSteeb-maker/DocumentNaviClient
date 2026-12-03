@@ -1,0 +1,445 @@
+name: Master Release
+
+on:
+  push:
+    branches:
+      - master
+
+permissions:
+  actions: read
+  contents: write
+  packages: write
+  pages: write
+  id-token: write
+  checks: write
+  pull-requests: read
+
+env:
+  CI: true
+  GH_TOKEN: ${{ github.token }}
+
+concurrency:
+  group: master-release
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    uses: ./.github/workflows/reusable-validation.yml
+    with:
+      job-name: Build, test, and collect coverage
+      test-results-artifact-name: test-results-master-release
+      coverage-artifact-name: coverage-report-master-release
+      test-reporter-name: .NET Tests - master release
+    secrets: inherit
+
+  mutation-tests:
+    needs: validate
+    uses: ./.github/workflows/reusable-mutation.yml
+    with:
+      job-name: Mutation tests (informational)
+      prefer-merge-parent: true
+    secrets: inherit
+
+  reporting:
+    name: Summarize workflow quality
+    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/master' }}
+    continue-on-error: true
+    needs:
+      - validate
+      - mutation-tests
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+
+      - name: Add CI job status summary to job summary
+        if: always()
+        shell: pwsh
+        run: |
+          "## CI Job Status Summary" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          "" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          "| Job | Result |" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          "|---|---|" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          "| Validate | `${{ needs.validate.result }}` |" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          "| Mutation tests | `${{ needs.mutation-tests.result }}` |" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          "" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+
+      - name: Setup .NET for dependency summary
+        if: always()
+        uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Add GitHub NuGet source for dependency summary
+        if: always()
+        continue-on-error: true
+        run: |
+          dotnet nuget add source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json" \
+            --name "github" \
+            --username "${{ secrets.USERNAME }}" \
+            --password "${{ secrets.TOKEN }}" \
+            --store-password-in-clear-text
+
+      - name: Restore solution for dependency summary
+        if: always()
+        continue-on-error: true
+        run: dotnet restore RazorApp.slnx
+
+      - name: Summarize available GitHub Actions and NuGet updates
+        if: always()
+        continue-on-error: true
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          $headers = @{
+            Authorization = "Bearer $env:GITHUB_TOKEN"
+            Accept = "application/vnd.github+json"
+            "X-GitHub-Api-Version" = "2022-11-28"
+          }
+
+          $summary = New-Object System.Collections.Generic.List[string]
+          $summary.Add("## Dependency update summary")
+          $summary.Add("")
+          $summary.Add("### GitHub Actions")
+          $summary.Add("")
+          $summary.Add("| Action | Current | Latest | Status |")
+          $summary.Add("|---|---|---|---|")
+
+          $actions = @(
+            @{ Name = "actions/checkout"; Repo = "actions/checkout"; Current = "v7.0.1" },
+            @{ Name = "actions/setup-dotnet"; Repo = "actions/setup-dotnet"; Current = "v6.1.0" },
+            @{ Name = "actions/upload-artifact"; Repo = "actions/upload-artifact"; Current = "v7.0.2" },
+            @{ Name = "actions/download-artifact"; Repo = "actions/download-artifact"; Current = "v8.0.2" },
+            @{ Name = "actions/upload-pages-artifact"; Repo = "actions/upload-pages-artifact"; Current = "v5.0.0" },
+            @{ Name = "actions/deploy-pages"; Repo = "actions/deploy-pages"; Current = "v5.0.1" },
+            @{ Name = "dorny/test-reporter"; Repo = "dorny/test-reporter"; Current = "v3.0.0" },
+            @{ Name = "danielpalme/ReportGenerator-GitHub-Action"; Repo = "danielpalme/ReportGenerator-GitHub-Action"; Current = "5.6.0" }
+          )
+
+          foreach ($action in $actions) {
+            try {
+              $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$($action.Repo)/releases/latest" -Headers $headers
+              $latest = if ($release.tag_name) { [string]$release.tag_name } else { "unknown" }
+              $status = if ($latest -eq $action.Current) { "Up to date" } else { "Update available" }
+              $summary.Add("| $($action.Name) | $($action.Current) | $latest | $status |")
+            }
+            catch {
+              $summary.Add("| $($action.Name) | $($action.Current) | unknown | Unable to evaluate |")
+            }
+          }
+
+          $summary.Add("")
+          $summary.Add("### NuGet packages")
+          $summary.Add("")
+
+          try {
+            $outdatedRaw = dotnet list RazorApp.slnx package --outdated --format json | Out-String
+            $outdatedExitCode = $LASTEXITCODE
+
+            if ($outdatedExitCode -ne 0 -and $outdatedExitCode -ne 1) {
+              throw "dotnet list returned exit code $outdatedExitCode"
+            }
+
+            $summary.Add("| Project | Package | Resolved | Latest |")
+            $summary.Add("|---|---|---|---|")
+
+            $outdated = $outdatedRaw | ConvertFrom-Json
+            $hasOutdatedPackages = $false
+
+            foreach ($project in @($outdated.projects)) {
+              foreach ($framework in @($project.frameworks)) {
+                foreach ($package in @($framework.topLevelPackages)) {
+                  $latestVersion = [string]$package.latestVersion
+                  $resolvedVersion = [string]$package.resolvedVersion
+
+                  if ([string]::IsNullOrWhiteSpace($latestVersion) -or $latestVersion -eq $resolvedVersion) {
+                    continue
+                  }
+
+                  $projectName = Split-Path -Leaf $project.path
+                  $summary.Add("| $projectName | $($package.id) | $resolvedVersion | $latestVersion |")
+                  $hasOutdatedPackages = $true
+                }
+              }
+            }
+
+            if (-not $hasOutdatedPackages) {
+              $summary.Add("No outdated NuGet packages detected.")
+            }
+          }
+          catch {
+            $summary.Add("Unable to evaluate NuGet package updates.")
+          }
+
+          $summary | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+
+      - name: Download mutation reports
+        if: always()
+        continue-on-error: true
+        uses: actions/download-artifact@v8.0.2
+        with:
+          path: mutation-artifacts
+          pattern: mutation-report-*
+          merge-multiple: false
+
+      - name: Generate documentation site
+        if: always()
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path _site | Out-Null
+          $readme = Get-Content README.md -Raw
+          $readme = $readme.Replace('&', '&amp;').Replace('<', '&lt;').Replace('>', '&gt;')
+          $mutationLinks = @()
+
+          if (Test-Path mutation-artifacts) {
+            $mutationRoot = (Resolve-Path mutation-artifacts).Path
+            $mutationLinks = Get-ChildItem mutation-artifacts -Recurse -File -Filter mutation-report.html | ForEach-Object {
+              $relativePath = [System.IO.Path]::GetRelativePath($mutationRoot, $_.FullName).Replace('\', '/')
+              "<li><a href='mutation/$relativePath'>$relativePath</a></li>"
+            }
+          }
+
+          if (-not $mutationLinks) {
+            $mutationLinks = @("<li>No mutation reports were generated for this run.</li>")
+          }
+
+          $html = @"
+          <!doctype html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8" />
+            <meta name="viewport" content="width=device-width, initial-scale=1" />
+            <title>CRM Frontend Pipeline Reports</title>
+            <style>
+              body { font-family: system-ui, sans-serif; margin: 2rem; line-height: 1.5; }
+              pre { background: #f6f8fa; padding: 1rem; overflow: auto; }
+              code { background: #f6f8fa; padding: 0.15rem 0.3rem; }
+            </style>
+          </head>
+          <body>
+            <h1>CRM Frontend Pipeline Reports</h1>
+            <p>Generated from the master release pipeline.</p>
+            <h2>Repository README</h2>
+            <pre>$readme</pre>
+            <h2>Mutation reports</h2>
+            <ul>
+              $($mutationLinks -join "`n    ")
+            </ul>
+          </body>
+          </html>
+          "@
+          $html | Out-File -FilePath _site/index.html -Encoding utf8
+
+          if (Test-Path mutation-artifacts) {
+            New-Item -ItemType Directory -Force -Path _site/mutation | Out-Null
+            Copy-Item -Path mutation-artifacts/* -Destination _site/mutation -Recurse -Force
+          }
+
+      - name: Upload documentation artifact
+        uses: actions/upload-pages-artifact@v5.0.0
+        continue-on-error: true
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5.0.1
+        continue-on-error: true
+
+  release:
+    name: Create release tag and GitHub Release
+    needs:
+      - validate
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Add GitHub NuGet source
+        run: |
+          dotnet nuget add source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json" \
+            --name "github" \
+            --username "${{ secrets.USERNAME }}" \
+            --password "${{ secrets.TOKEN }}" \
+            --store-password-in-clear-text
+
+      - name: Compute release version
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $props = Get-Content Directory.Build.props -Raw
+          $versionPrefix = [regex]::Match($props, '<VersionPrefix>([^<]+)</VersionPrefix>').Groups[1].Value
+          if ([string]::IsNullOrWhiteSpace($versionPrefix)) {
+            throw 'Unable to determine release version prefix from Directory.Build.props'
+          }
+
+          git fetch --force --tags origin
+
+          $stableReleasePattern = "^v$([regex]::Escape($versionPrefix))\.(?<minor>\d+)\.(?<patch>\d+)$"
+          $allowedLabels = @('semver:patch', 'semver:feature')
+
+          $headReleaseTag = git tag --points-at HEAD --sort=-version:refname |
+            Where-Object { $_ -match $stableReleasePattern } |
+            Select-Object -First 1
+
+          if (-not [string]::IsNullOrWhiteSpace($headReleaseTag)) {
+            $releaseVersion = $headReleaseTag -replace '^v', ''
+            "RELEASE_VERSION=$releaseVersion" | Out-File -FilePath $env:GITHUB_ENV -Append
+            "RELEASE_TAG=v$releaseVersion" | Out-File -FilePath $env:GITHUB_ENV -Append
+            "RELEASE_TAG_ALREADY_EXISTS=true" | Out-File -FilePath $env:GITHUB_ENV -Append
+            return
+          }
+
+          $latestReleaseTag = git tag --list "v$versionPrefix.*" --sort=-version:refname |
+            Where-Object { $_ -match $stableReleasePattern } |
+            Select-Object -First 1
+
+          if ([string]::IsNullOrWhiteSpace($latestReleaseTag)) {
+            $stableBaseVersion = [Version]::new([int]$versionPrefix, 0, 0)
+            $commitRange = 'HEAD'
+          }
+          else {
+            $stableTagMatch = [regex]::Match($latestReleaseTag, $stableReleasePattern)
+            if (-not $stableTagMatch.Success) {
+              throw "Unable to parse stable release tag '$latestReleaseTag'"
+            }
+
+            $stableBaseVersion = [Version]::new(
+              [int]$versionPrefix,
+              [int]$stableTagMatch.Groups['minor'].Value,
+              [int]$stableTagMatch.Groups['patch'].Value)
+            $commitRange = "$latestReleaseTag..HEAD"
+          }
+
+          $semverByPr = @{}
+          $commitShas = @(git rev-list $commitRange)
+
+          foreach ($commitSha in $commitShas) {
+            $associatedPullRequests = gh api -H 'Accept: application/vnd.github+json' "repos/$env:GITHUB_REPOSITORY/commits/$commitSha/pulls" | ConvertFrom-Json
+            $developPullRequests = @($associatedPullRequests | Where-Object {
+              $_.merged_at -and $_.base.ref -eq 'develop'
+            })
+
+            foreach ($pullRequest in $developPullRequests) {
+              $prNumber = [string]$pullRequest.number
+              if ($semverByPr.ContainsKey($prNumber)) {
+                continue
+              }
+
+              $semverLabels = @($pullRequest.labels |
+                Where-Object { $_.name -in $allowedLabels } |
+                ForEach-Object { [string]$_.name })
+
+              $label = if ($semverLabels -contains 'semver:feature') { 'semver:feature' } elseif ($semverLabels -contains 'semver:patch') { 'semver:patch' } else { 'semver:patch' }
+              $semverByPr[$prNumber] = $label
+            }
+          }
+
+          if ($semverByPr.Count -eq 0) {
+            $highestBump = 'semver:patch'
+          }
+          else {
+            $highestBump = if ($semverByPr.Values -contains 'semver:feature') { 'semver:feature' } else { 'semver:patch' }
+          }
+          $nextMajor = $stableBaseVersion.Major
+          $nextMinor = $stableBaseVersion.Minor
+          $nextPatch = $stableBaseVersion.Build
+
+          switch ($highestBump) {
+            'semver:patch' {
+              $nextPatch += 1
+            }
+            'semver:feature' {
+              $nextMinor += 1
+              $nextPatch = 0
+            }
+            default {
+              throw "Unsupported semver bump '$highestBump'"
+            }
+          }
+
+          $releaseVersion = "$nextMajor.$nextMinor.$nextPatch"
+          "RELEASE_VERSION=$releaseVersion" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "RELEASE_TAG=v$releaseVersion" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "RELEASE_TAG_ALREADY_EXISTS=false" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Restore solution
+        run: dotnet restore RazorApp.slnx
+
+      - name: Build solution
+        run: dotnet build RazorApp.slnx --configuration Release --no-restore /p:Version=${{ env.RELEASE_VERSION }} /p:PackageVersion=${{ env.RELEASE_VERSION }} /p:ContinuousIntegrationBuild=true
+
+      - name: Publish LilyMassage
+        run: |
+          dotnet publish LilyMassage/LilyMassage.csproj \
+            --configuration Release \
+            --no-build \
+            -o LilyMassage/publish /p:UseAppHost=false \
+            /p:Version=${{ env.RELEASE_VERSION }} /p:PackageVersion=${{ env.RELEASE_VERSION }} /p:ContinuousIntegrationBuild=true
+
+      - name: Normalize owner to lowercase
+        shell: bash
+        run: echo "OWNER_LC=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+
+      - name: Build Docker images
+        env:
+          REGISTRY: ghcr.io
+        run: |
+          docker build \
+            -t $REGISTRY/$OWNER_LC/lily-massage:latest \
+            -t $REGISTRY/$OWNER_LC/lily-massage:${RELEASE_VERSION} \
+            -f LilyMassage/Dockerfile LilyMassage/publish
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push Docker images
+        env:
+          REGISTRY: ghcr.io
+        run: |
+          docker push $REGISTRY/$OWNER_LC/lily-massage:latest
+          docker push $REGISTRY/$OWNER_LC/lily-massage:${RELEASE_VERSION}
+
+      - name: Create release tag
+        if: env.RELEASE_TAG_ALREADY_EXISTS != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git show-ref --verify --quiet "refs/tags/$RELEASE_TAG"; then
+            test "$(git rev-parse "$RELEASE_TAG^{commit}")" = "$(git rev-parse HEAD)"
+          else
+            git tag "$RELEASE_TAG"
+          fi
+          git push origin "refs/tags/$RELEASE_TAG"
+
+      - name: Create GitHub Release
+        if: env.RELEASE_TAG_ALREADY_EXISTS != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          RELEASE_TAGS=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
+          if grep -Fxq "$RELEASE_TAG" <<< "$RELEASE_TAGS"; then
+            gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --latest
+          else
+            gh release create "$RELEASE_TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+                  --verify-tag \
+                  --title "$RELEASE_TAG" \
+                  --notes "Automated release for $RELEASE_TAG" \
+                  --latest
+              fi

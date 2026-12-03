@@ -1,0 +1,40 @@
+<Project>
+
+	<Target Name="ClearLocalNuGetCacheForCurrentProject"
+			BeforeTargets="BeforeBuild"
+			Condition="'$(IsCiBuild)' != 'true' and '$(CI)' != 'true' and '$(GITHUB_ACTIONS)' != 'true'">
+
+		<PropertyGroup>
+			<_PkgName>$(MSBuildProjectName.ToLower())</_PkgName>
+			<_PkgPath>$([System.IO.Path]::Combine('$(UserProfile)', '.nuget', 'packages', '$(_PkgName)'))</_PkgPath>
+		</PropertyGroup>
+
+		<Message Text=">>> Clearing cache for package: $(_PkgName)" Importance="High" />
+		<Message Text=">>> Path: $(_PkgPath)" Importance="High" />
+
+		<RemoveDir Directories="$(_PkgPath)" />
+
+	</Target>
+
+</Project>
+
+
+<!--<Project>
+
+	<Target Name="ClearLocalNuGetCache"
+			BeforeTargets="CoreCompile"
+			Condition="'$(IsCiBuild)' != 'true'">
+
+		<Message Text=">>> Clearing local NuGet cache for dev packages..." Importance="High" />
+
+		<RemoveDir Directories="$([System.IO.Path]::Combine('$(UserProfile)', '.nuget', 'packages', 'unitTests.abstraction'))" />
+		<RemoveDir Directories="$([System.IO.Path]::Combine('$(UserProfile)', '.nuget', 'packages', 'api.abstraction'))" />
+		<RemoveDir Directories="$([System.IO.Path]::Combine('$(UserProfile)', '.nuget', 'packages', 'application.abstraction'))" />
+		<RemoveDir Directories="$([System.IO.Path]::Combine('$(UserProfile)', '.nuget', 'packages', 'csi.abstraction'))" />
+		<RemoveDir Directories="$([System.IO.Path]::Combine('$(UserProfile)', '.nuget', 'packages', 'domain.abstraction'))" />
+		<RemoveDir Directories="$([System.IO.Path]::Combine('$(UserProfile)', '.nuget', 'packages', 'grpc.abstraction'))" />
+		<RemoveDir Directories="$([System.IO.Path]::Combine('$(UserProfile)', '.nuget', 'packages', 'grpc.contracts.abstraction'))" />
+		<RemoveDir Directories="$([System.IO.Path]::Combine('$(UserProfile)', '.nuget', 'packages', 'infrastructure.abstraction'))" />
+	</Target>
+
+</Project>-->

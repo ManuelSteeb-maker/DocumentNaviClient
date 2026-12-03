@@ -1,0 +1,318 @@
+@page "/administration/authorization-management"
+@namespace DocumentNavi.Components.Pages.Administration.PermissionManagement
+@using Microsoft.AspNetCore.Authorization
+@using Razor.Components.Common
+@using Razor.Components.ExtendedControlls.ExtendedSelector
+@using Razor.Components.GenericCrud
+@using Razor.Components.GenericGrid
+@using Razor.Components.Permission
+@using DocumentNavi.Models.Administration.Authorization
+@attribute [Menu("Nav.AuthorizationManagement", Icon = Icons.Material.Filled.AdminPanelSettings, Order = 50, GroupOrder = 40)]
+@attribute [Authorize(Roles = "admin")]
+@inherits Base
+@implements IDisposable
+
+<PageTitle>@LanguageService.T("AuthorizationManagement.Title")</PageTitle>
+<MudText Typo="Typo.h4">@LanguageService.T("AuthorizationManagement.Title")</MudText>
+
+@if (!CanManageAuthorization)
+{
+	<MudAlert Severity="Severity.Error">@LanguageService.T("AuthorizationManagement.AuthorizationDenied")</MudAlert>
+}
+else
+{
+	<MudTabs KeepPanelsAlive="true">
+		<MudTabPanel Text="@LanguageService.T("AuthorizationManagement.Tabs.UserAccess")">
+			<MudStack Spacing="2">
+				@if (!string.IsNullOrWhiteSpace(userAccessError))
+				{
+					<MudAlert Severity="Severity.Error">@userAccessError</MudAlert>
+				}
+
+				<MudPaper Class="pa-4">
+					<AuthorizationTargetIdentitySelector Username="@accessUsername"
+											 UsernameChanged="OnUsernameChanged"
+											 UserIdText="@accessUserIdText"
+											 UserIdTextChanged="OnUserIdChanged"
+											 Disabled="@isUserAccessBusy"
+											 IsValid="@isIdentityValid"
+											 IsValidChanged="OnIdentityValidChanged"
+											 ValidationMessage="@identityValidationMessage"
+											 ValidationMessageChanged="OnValidationMessageChanged"
+											 SearchFunc="SearchUsersAsync" />
+				</MudPaper>
+
+				<MudGrid>
+					<MudItem xs="12" md="6">
+						<MudText Typo="Typo.h6">@LanguageService.T("AuthorizationManagement.Tabs.Roles")</MudText>
+						<MudPaper Class="pa-2" Outlined="true">
+							<InlineCollectionGrid TItem="KeycloakRoleDto"
+												  @key="roleSelectionVersion"
+												  Items="userRoleAssignmentRows"
+												  EnableSelectionColumn="true"
+												  EnableFilterRow="true"
+												  AllowFilterRowToggle="true"
+												  ToolbarContentAlign="GridToolbarContentAlign.Start"
+												  SelectedItems="selectedUserAccessRoles"
+												  SelectedItemsChanged="OnSelectedUserAccessRolesChanged"
+												  OnRowClick="OnRoleRowClickedAsync">
+								<ToolbarContent>
+									<MudStack Row="true" Spacing="2" Justify="Justify.FlexStart" Style="width:100%;">
+										<MudButton Variant="Variant.Filled"
+												   Color="@GetRoleActionButtonColor()"
+												   Disabled="@(isUserAccessBusy || !isIdentityValid || selectedUserAccessRoles.Count == 0)"
+												   OnClick="ApplySelectedRolesAsync">@GetRoleActionButtonLabel()</MudButton>
+									</MudStack>
+								</ToolbarContent>
+							</InlineCollectionGrid>
+						</MudPaper>
+
+					</MudItem>
+
+					<MudItem xs="12" md="6">
+						<MudText Typo="Typo.h6">@LanguageService.T("AuthorizationManagement.Tabs.Permissions")</MudText>
+						@if (!isIdentityValid || (string.IsNullOrWhiteSpace(accessUserIdText) && string.IsNullOrWhiteSpace(accessUsername)))
+						{
+							<MudPaper Class="pa-3" Outlined="true">
+								<MudText Typo="Typo.caption">@LanguageService.T("AuthorizationManagement.UserAccess.NoneAssigned")</MudText>
+							</MudPaper>
+						}
+						else
+						{
+							<InlineCollectionGrid TItem="UserPermissionAssignmentRow"
+												  Items="userPermissionAssignmentRows"
+												  EnableFilterRow="true"
+												  AllowFilterRowToggle="true"
+												  ToolbarContentAlign="GridToolbarContentAlign.Start" />
+						}
+					</MudItem>
+				</MudGrid>
+			</MudStack>
+		</MudTabPanel>
+
+		<MudTabPanel Text="@LanguageService.T("AuthorizationManagement.Tabs.RolePermissions")">
+			<MudStack Spacing="2">
+				@if (!string.IsNullOrWhiteSpace(rolePermissionError))
+				{
+					<MudAlert Severity="Severity.Error">@rolePermissionError</MudAlert>
+				}
+
+				<MudPaper Class="pa-4" Outlined="true">
+					<MudGrid Spacing="2">
+						<MudItem xs="12" md="6">
+							<ExtendedMudSelectAdvanced TItem="KeycloakRoleDto" TValue="string"
+											   Label="@LanguageService.T("AuthorizationManagement.RolePermissions.Role")"
+											   Value="selectedRolePermissionName"
+											   ValueChanged="OnSelectedRolePermissionChanged"
+											   Disabled="@isRolePermissionBusy"
+											   Items="rolePermissionRoles"
+											   ValueSelector="role => role.Name ?? string.Empty"
+											   TextSelector="role => role.Name ?? string.Empty"
+											   SortKeySelector="role => role.Name ?? string.Empty"
+											   SortKeyComparer="StringComparer.Ordinal" />
+						</MudItem>
+						<MudItem xs="12" md="6">
+							<MudStack Row="true" Spacing="2" Justify="Justify.FlexStart">
+								<MudButton Variant="Variant.Filled"
+										   Color="Color.Primary"
+										   Disabled="@(!CanAssignSelectedRolePermissions())"
+										   OnClick="AssignSelectedRolePermissionsAsync">@LanguageService.T("AuthorizationManagement.RolePermissions.Assign")</MudButton>
+								<MudButton Variant="Variant.Filled"
+										   Color="Color.Warning"
+										   Disabled="@(!CanUnassignSelectedRolePermissions())"
+										   OnClick="UnassignSelectedRolePermissionsAsync">@LanguageService.T("AuthorizationManagement.RolePermissions.Unassign")</MudButton>
+								<MudButton Variant="Variant.Outlined"
+										   Disabled="@isRolePermissionBusy"
+										   OnClick="ReloadRolePermissionDataAsync">@LanguageService.T("Common.Refresh")</MudButton>
+							</MudStack>
+						</MudItem>
+					</MudGrid>
+				</MudPaper>
+
+				@if (string.IsNullOrWhiteSpace(selectedRolePermissionName))
+				{
+					<MudPaper Class="pa-3" Outlined="true">
+						<MudText Typo="Typo.caption">@LanguageService.T("AuthorizationManagement.RolePermissions.SelectRolePrompt")</MudText>
+					</MudPaper>
+				}
+				else
+				{
+					<InlineCollectionGrid TItem="RolePermissionAssignmentRow"
+										  @key="rolePermissionSelectionVersion"
+										  Items="rolePermissionRows"
+										  EnableSelectionColumn="true"
+										  EnableFilterRow="true"
+										  AllowFilterRowToggle="true"
+										  ToolbarContentAlign="GridToolbarContentAlign.Start"
+										  SelectedItems="selectedRolePermissionRows"
+										  SelectedItemsChanged="OnSelectedRolePermissionRowsChanged" />
+				}
+			</MudStack>
+		</MudTabPanel>
+
+		<MudTabPanel Text="@LanguageService.T("AuthorizationManagement.Tabs.AuthTests")">
+			<MudStack Spacing="2">
+				@if (!string.IsNullOrWhiteSpace(authTestError))
+				{
+					<MudAlert Severity="Severity.Error">@authTestError</MudAlert>
+				}
+
+
+				<MudPaper Class="pa-4" Outlined="true">
+					<MudStack Spacing="2">
+						<MudText Typo="Typo.body2">@LanguageService.T("AuthorizationManagement.AuthTests.TargetUser.Description")</MudText>
+						<AuthorizationTargetIdentitySelector Username="@authTestUsername"
+												 UsernameChanged="OnAuthTestUsernameChanged"
+												 UserIdText="@authTestUserIdText"
+												 UserIdTextChanged="OnAuthTestUserIdChanged"
+												 Disabled="@isAuthTestBusy"
+												 IsValid="@authTestIdentityValid"
+												 IsValidChanged="OnAuthTestIdentityValidChanged"
+												 ValidationMessage="@authTestIdentityValidationMessage"
+												 ValidationMessageChanged="OnAuthTestValidationMessageChanged"
+												 SearchFunc="SearchAuthTestUsersAsync" />
+
+						<MudGrid Spacing="2">
+							<MudItem xs="12" md="6">
+								<ExtendedMudSelectAdvanced TItem="KeycloakRoleDto" TValue="string"
+												   Label="@LanguageService.T("AuthorizationManagement.AuthTests.TargetUser.Role")"
+												   Value="@selectedAuthTestRoleName"
+												   ValueChanged="OnSelectedAuthTestRoleNameChanged"
+												   Disabled="@isAuthTestBusy"
+												   Items="rolePermissionRoles"
+												   ValueSelector="role => role.Name ?? string.Empty"
+												   TextSelector="role => role.Name ?? string.Empty"
+												   SortKeySelector="role => role.Name ?? string.Empty"
+												   SortKeyComparer="StringComparer.Ordinal" />
+							</MudItem>
+							<MudItem xs="12" md="6">
+								<ExtendedMudSelectAdvanced TItem="KeycloakPermissionDto" TValue="string"
+												   Label="@LanguageService.T("AuthorizationManagement.AuthTests.TargetUser.Permission")"
+												   Value="@selectedAuthTestPermissionName"
+												   ValueChanged="OnSelectedAuthTestPermissionNameChanged"
+												   Disabled="@isAuthTestBusy"
+												   Items="rolePermissionAllPermissions"
+												   ValueSelector="permission => permission.Name ?? string.Empty"
+												   TextSelector="permission => permission.Name ?? string.Empty"
+												   SortKeySelector="permission => permission.Name ?? string.Empty"
+												   SortKeyComparer="StringComparer.Ordinal" />
+							</MudItem>
+							<MudItem xs="12" md="6">
+								<MudTextField T="string"
+										  Label="@LanguageService.T("AuthorizationManagement.AuthTests.TargetUser.Resource")"
+										  Value="@authTestResource"
+										  ValueChanged="OnAuthTestResourceChanged"
+										  Disabled="@isAuthTestBusy" />
+							</MudItem>
+							<MudItem xs="12" md="6">
+								<MudTextField T="string"
+										  Label="@LanguageService.T("AuthorizationManagement.AuthTests.TargetUser.Scope")"
+										  Value="@authTestScope"
+										  ValueChanged="OnAuthTestScopeChanged"
+										  Disabled="@isAuthTestBusy" />
+							</MudItem>
+						</MudGrid>
+
+						<MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2">
+							<MudButton Variant="Variant.Filled"
+									   Color="Color.Primary"
+									   Disabled="@(!CanRunTargetUserRoleTest())"
+									   OnClick="RunTargetUserRoleTestAsync">@LanguageService.T("AuthorizationManagement.AuthTests.TargetUser.TestRole")</MudButton>
+							<MudButton Variant="Variant.Filled"
+									   Color="Color.Primary"
+									   Disabled="@(!CanRunTargetUserPermissionNameTest())"
+									   OnClick="RunTargetUserPermissionNameTestAsync">@LanguageService.T("AuthorizationManagement.AuthTests.TargetUser.TestPermissionName")</MudButton>
+							<MudButton Variant="Variant.Filled"
+									   Color="Color.Primary"
+									   Disabled="@(!CanRunTargetUserResourceScopeTest())"
+									   OnClick="RunTargetUserPermissionResourceScopeTestAsync">@LanguageService.T("AuthorizationManagement.AuthTests.TargetUser.TestResourceScope")</MudButton>
+							<MudButton Variant="Variant.Outlined"
+									   Disabled="@isAuthTestBusy"
+									   OnClick="ClearTargetUserAuthTestInputs">@LanguageService.T("Common.Reset")</MudButton>
+							<MudButton Variant="Variant.Outlined"
+									   Disabled="@(isAuthTestBusy || authTestRows.Count == 0)"
+									   OnClick="ClearAuthTestResults">@LanguageService.T("Common.Clear")</MudButton>
+						</MudStack>
+					</MudStack>
+				</MudPaper>
+
+				<MudExpansionPanels>
+					<MudExpansionPanel Text="@LanguageService.T("AuthorizationManagement.AuthTests.DeveloperQuickChecks")">
+						<MudStack Spacing="2">
+							<MudText Typo="Typo.body2">@LanguageService.T("AuthorizationManagement.AuthTests.Description")</MudText>
+							<MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2">
+								<MudButton Variant="Variant.Filled"
+										   Color="Color.Primary"
+										   Disabled="@isAuthTestBusy"
+										   OnClick="RunTestPermissionAttributeAsync">@LanguageService.T("AuthorizationManagement.AuthTests.TestPermissionAttribute")</MudButton>
+								<MudButton Variant="Variant.Filled"
+										   Color="Color.Primary"
+										   Disabled="@isAuthTestBusy"
+										   OnClick="RunTestPermissionUserAsync">@LanguageService.T("AuthorizationManagement.AuthTests.TestPermissionUser")</MudButton>
+								<MudButton Variant="Variant.Filled"
+										   Color="Color.Primary"
+										   Disabled="@isAuthTestBusy"
+										   OnClick="RunTestPermissionUserWithPermissionAsync">@LanguageService.T("AuthorizationManagement.AuthTests.TestPermissionUserWithPermission")</MudButton>
+								<MudButton Variant="Variant.Filled"
+										   Color="Color.Primary"
+										   Disabled="@isAuthTestBusy"
+										   OnClick="RunTestPermissionRoleAttributeAsync">@LanguageService.T("AuthorizationManagement.AuthTests.TestPermissionRoleAttribute")</MudButton>
+								<MudButton Variant="Variant.Filled"
+										   Color="Color.Primary"
+										   Disabled="@isAuthTestBusy"
+										   OnClick="RunTestPermissionRoleAsync">@LanguageService.T("AuthorizationManagement.AuthTests.TestPermissionRole")</MudButton>
+							</MudStack>
+						</MudStack>
+					</MudExpansionPanel>
+				</MudExpansionPanels>
+
+				@if (authTestRows.Count == 0)
+				{
+					<MudPaper Class="pa-3" Outlined="true">
+						<MudText Typo="Typo.caption">@LanguageService.T("AuthorizationManagement.AuthTests.NoResults")</MudText>
+					</MudPaper>
+				}
+				else
+				{
+					<InlineCollectionGrid TItem="AuthorizationTestRow"
+									  Items="authTestRows"
+									  EnableFilterRow="true"
+									  AllowFilterRowToggle="true"
+									  ToolbarContentAlign="GridToolbarContentAlign.Start"
+									  RowBackgroundColorSelector="GetAuthTestRowBackgroundColor" />
+				}
+			</MudStack>
+		</MudTabPanel>
+
+		<MudTabPanel Text="@LanguageService.T("AuthorizationManagement.Tabs.Roles")">
+			<CrudPage TGridItem="KeycloakRoleDto"
+					  TEditItem="KeycloakRoleDto"
+					  FilterEndpoint="api/KeycloakAuthorizationManagement/roles"
+					  GetEndpoint="api/KeycloakAuthorizationManagement/roles"
+					  SaveEndpoint="api/KeycloakAuthorizationManagement/roles"
+					  DeleteEndpoint="api/KeycloakAuthorizationManagement/roles/{id}"
+					  ListTitle="@string.Empty"
+					  CreateTitle="@LanguageService.T("AuthorizationManagement.Roles.Create")"
+					  EditTitle="@LanguageService.T("AuthorizationManagement.Roles.Create")"
+					  EnableCreateAction="false"
+					  EnableEditAction="false"
+					  EnableDeleteAction="false" />
+		</MudTabPanel>
+
+		<MudTabPanel Text="@LanguageService.T("AuthorizationManagement.Tabs.Permissions")">
+			<CrudPage TGridItem="KeycloakPermissionDto"
+					  TEditItem="KeycloakPermissionDto"
+					  FilterEndpoint="api/KeycloakAuthorizationManagement/permissions"
+					  GetEndpoint="api/KeycloakAuthorizationManagement/permissions"
+					  SaveEndpoint="api/KeycloakAuthorizationManagement/permissions"
+					  DeleteEndpoint="api/KeycloakAuthorizationManagement/permissions/{id}"
+					  ListTitle="@string.Empty"
+					  CreateTitle="@LanguageService.T("AuthorizationManagement.Permissions.Create")"
+					  EditTitle="@LanguageService.T("AuthorizationManagement.Permissions.Create")"
+					  EnableCreateAction="false"
+					  EnableEditAction="false"
+					  EnableDeleteAction="false" />
+		</MudTabPanel>
+	</MudTabs>
+}
+

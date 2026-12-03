@@ -1,0 +1,225 @@
+name: Develop Pre-Release
+
+on:
+  push:
+    branches:
+      - develop
+
+permissions:
+  contents: write
+  packages: write
+  checks: write
+  pull-requests: read
+
+concurrency:
+  group: develop-pre-release
+  cancel-in-progress: false
+
+env:
+  CI: true
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  validate:
+    uses: ./.github/workflows/reusable-validation.yml
+    with:
+      job-name: Build, test, and collect coverage
+      test-results-artifact-name: test-results-develop-pre-release
+      coverage-artifact-name: coverage-report-develop-pre-release
+      test-reporter-name: .NET Tests - develop pre-release
+      use-prerelease-packages: true
+    secrets: inherit
+
+  pre-release:
+    name: Publish pre-release
+    needs: validate
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Add GitHub NuGet source
+        run: |
+          dotnet nuget add source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json" \
+            --name "github" \
+            --username "${{ secrets.USERNAME }}" \
+            --password "${{ secrets.TOKEN }}" \
+            --store-password-in-clear-text
+
+      - name: Compute pre-release version
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $props = Get-Content Directory.Build.props -Raw
+          $versionPrefix = [regex]::Match($props, '<VersionPrefix>([^<]+)</VersionPrefix>').Groups[1].Value
+          if ([string]::IsNullOrWhiteSpace($versionPrefix)) {
+            throw 'Unable to determine release version prefix from Directory.Build.props'
+          }
+
+          git fetch --force --tags origin
+
+          $stableReleasePattern = "^v$([regex]::Escape($versionPrefix))\.(?<minor>\d+)\.(?<patch>\d+)$"
+          $allowedLabels = @('semver:patch', 'semver:feature')
+          $latestReleaseTag = git tag --list "v$versionPrefix.*" --sort=-version:refname |
+            Where-Object { $_ -match $stableReleasePattern } |
+            Select-Object -First 1
+
+          if ([string]::IsNullOrWhiteSpace($latestReleaseTag)) {
+            $stableBaseVersion = [Version]::new([int]$versionPrefix, 0, 0)
+          }
+          else {
+            $stableTagMatch = [regex]::Match($latestReleaseTag, $stableReleasePattern)
+            if (-not $stableTagMatch.Success) {
+              throw "Unable to parse stable release tag '$latestReleaseTag'"
+            }
+
+            $stableBaseVersion = [Version]::new(
+              [int]$versionPrefix,
+              [int]$stableTagMatch.Groups['minor'].Value,
+              [int]$stableTagMatch.Groups['patch'].Value)
+          }
+
+          $associatedPullRequests = gh api -H 'Accept: application/vnd.github+json' "repos/$env:GITHUB_REPOSITORY/commits/$env:GITHUB_SHA/pulls" | ConvertFrom-Json
+          $mergedPullRequest = @($associatedPullRequests | Where-Object {
+            $_.merged_at -and $_.base.ref -eq 'develop'
+          }) | Select-Object -First 1
+
+          if ($null -eq $mergedPullRequest) {
+            throw "Unable to find a merged pull request for commit '$env:GITHUB_SHA' targeting develop"
+          }
+
+          $semverLabels = @($mergedPullRequest.labels |
+            Where-Object { $_.name -in $allowedLabels } |
+            ForEach-Object { [string]$_.name })
+
+          if ($semverLabels.Count -ne 1) {
+            $foundLabels = if ($semverLabels.Count -eq 0) { 'none' } else { $semverLabels -join ', ' }
+            throw "Expected exactly one semver label on merged PR #$($mergedPullRequest.number); found $foundLabels"
+          }
+
+          $nextMajor = $stableBaseVersion.Major
+          $nextMinor = $stableBaseVersion.Minor
+          $nextPatch = $stableBaseVersion.Build
+
+          switch ($semverLabels[0]) {
+            'semver:patch' {
+              $nextPatch += 1
+            }
+            'semver:feature' {
+              $nextMinor += 1
+              $nextPatch = 0
+            }
+            default {
+              throw "Unsupported semver label '$($semverLabels[0])'"
+            }
+          }
+
+          $releaseBaseVersion = "$nextMajor.$nextMinor.$nextPatch"
+          $dateStamp = (Get-Date).ToUniversalTime().ToString('yyyyMMdd')
+          $packageVersion = "$releaseBaseVersion-pre.$dateStamp.$env:GITHUB_RUN_NUMBER"
+
+          $dependencyVersionPrefix = [regex]::Match($props, '<VersionPrefix>([^<]+)</VersionPrefix>').Groups[1].Value
+          if ([string]::IsNullOrWhiteSpace($dependencyVersionPrefix)) {
+            throw 'Unable to determine Razor.Components version prefix from Directory.Build.props'
+          }
+
+          "PACKAGE_VERSION=$packageVersion" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "PRE_RELEASE_PACKAGE_VERSION=$dependencyVersionPrefix.*-*" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "VERSION_TAG=v$packageVersion" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Use pre-release package references
+        id: prerelease-references
+        shell: pwsh
+        run: |
+          $projects = @(
+            'LilyMassage/LilyMassage.csproj',
+            'TestUI/TestUI.csproj'
+          )
+
+          foreach ($project in $projects) {
+            [xml]$xml = Get-Content $project
+            $itemGroup = $xml.Project.ItemGroup | Where-Object { $_.Condition -eq "'`$(CI)' == 'true'" }
+            if ($null -eq $itemGroup) {
+              throw "Unable to find CI ItemGroup in $project"
+            }
+
+            $packageReference = $itemGroup.PackageReference | Where-Object { $_.Include -eq 'Razor.Components' }
+            if ($null -eq $packageReference) {
+              throw "Unable to find Razor.Components PackageReference in $project"
+            }
+
+            $packageReference.Version = $env:PRE_RELEASE_PACKAGE_VERSION
+            $xml.Save($project)
+          }
+
+      - name: Restore solution
+        run: dotnet restore RazorApp.slnx
+
+      - name: Build solution
+        run: dotnet build RazorApp.slnx --configuration Release --no-restore /p:Version=${{ env.PACKAGE_VERSION }} /p:PackageVersion=${{ env.PACKAGE_VERSION }} /p:ContinuousIntegrationBuild=true
+
+      - name: Publish LilyMassage
+        run: |
+          dotnet publish LilyMassage/LilyMassage.csproj \
+            --configuration Release \
+            --no-build \
+            -o LilyMassage/publish /p:UseAppHost=false \
+            /p:Version=${{ env.PACKAGE_VERSION }} /p:PackageVersion=${{ env.PACKAGE_VERSION }} /p:ContinuousIntegrationBuild=true
+
+      - name: Normalize owner to lowercase
+        shell: bash
+        run: echo "OWNER_LC=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+
+      - name: Build Docker images
+        run: |
+          docker build \
+            -t $REGISTRY/$OWNER_LC/lily-massage:develop \
+            -t $REGISTRY/$OWNER_LC/lily-massage:${PACKAGE_VERSION} \
+            -f LilyMassage/Dockerfile LilyMassage/publish
+        env:
+          REGISTRY: ghcr.io
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push Docker images
+        run: |
+          docker push $REGISTRY/$OWNER_LC/lily-massage:develop
+          docker push $REGISTRY/$OWNER_LC/lily-massage:${PACKAGE_VERSION}
+        env:
+          REGISTRY: ghcr.io
+
+      - name: Create pre-release tag
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          $existingTagCommit = git rev-parse --verify --quiet "refs/tags/$($env:VERSION_TAG)^{commit}"
+          if ($existingTagCommit) {
+            if ($existingTagCommit -ne $env:GITHUB_SHA) {
+              throw "Tag $($env:VERSION_TAG) already exists on $existingTagCommit instead of $($env:GITHUB_SHA)."
+            }
+            Write-Host "Tag $($env:VERSION_TAG) already exists on $($env:GITHUB_SHA); skipping tag creation."
+            exit 0
+          }
+
+          git tag $env:VERSION_TAG
+          git push origin $env:VERSION_TAG
+
+      - name: Restore CI-only package reference changes
+        if: always()
+        shell: bash
+        run: git restore -- LilyMassage/LilyMassage.csproj TestUI/TestUI.csproj

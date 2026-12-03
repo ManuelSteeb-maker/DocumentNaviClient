@@ -1,0 +1,41 @@
+@using Razor.Components.Common
+@inherits Base
+
+<MudDialog>
+    <DialogContent>
+        @if (Items.Count == 0)
+        {
+            <MudText Typo="Typo.caption">@LanguageService.T("Documents.Review.Comparison.Empty")</MudText>
+        }
+        else
+        {
+            @foreach (var item in Items)
+            {
+                <MudPaper Outlined="true" Class="pa-2 mb-2">
+                    <MudStack Spacing="0">
+                        <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center">
+                            <MudChip T="string" Color="@item.DiffColor">@item.DiffTypeText</MudChip>
+                            <MudText Typo="Typo.subtitle2">@item.FieldLabel</MudText>
+                        </MudStack>
+                        <MudText Typo="Typo.caption">@LanguageService.T("Documents.Review.Comparison.BaseValue"): @item.BaseValueText</MudText>
+                        <MudText Typo="Typo.caption">@LanguageService.T("Documents.Review.Comparison.ComparedValue"): @item.ComparedValueText</MudText>
+                        <MudText Typo="Typo.caption">@item.SourceVersionText</MudText>
+                    </MudStack>
+                </MudPaper>
+            }
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Close">@LanguageService.T("Common.Close")</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    public IMudDialogInstance Dialog { get; set; } = default!;
+
+    [Parameter]
+    public IReadOnlyList<DocumentReview.ReviewComparisonDialogItem> Items { get; set; } = [];
+
+    private void Close() => Dialog.Close();
+}

@@ -1,0 +1,125 @@
+@page "/crm/documents/accounting-handoff"
+@using Microsoft.AspNetCore.Authorization
+@using Razor.Components.Common
+@using DocumentNavi.Models.Crm
+@attribute [Authorize(Roles = "admin")]
+@attribute [Menu("Nav.DocumentAccountingHandoff", Workspace = "Nav.Documents", WorkspaceOrder = 36, Icon = Icons.Material.Filled.ReceiptLong, Order = 36, GroupOrder = 20)]
+@inherits Base
+
+<PageTitle>@LanguageService.T("Nav.DocumentAccountingHandoff")</PageTitle>
+
+<PermissionGatePanel HasAccess="@CanAccessWorkflow"
+					 DeniedMessage="@LanguageService.T("Documents.Error.Authorization")">
+		<MudPaper Class="pa-4">
+			<MudStack Spacing="2">
+				<MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
+					<MudText Typo="Typo.h4">@LanguageService.T("Nav.DocumentAccountingHandoff")</MudText>
+					<MudChip T="string" Color="Color.Info">@LanguageService.T("Documents.OptionalWorkflow.AccountingHandoff.NonAuthoritative")</MudChip>
+				</MudStack>
+
+				@if (!HasAccountingHandoffPermission)
+				{
+					<MudAlert Severity="Severity.Warning">@LanguageService.T("Documents.OptionalWorkflow.AccountingHandoff.PermissionMissing")</MudAlert>
+				}
+
+				<MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1" Wrap="Wrap.Wrap">
+					<MudTextField T="string"
+								  Label="@LanguageService.T("Documents.Overview.Filters.Search")"
+								  Placeholder="@LanguageService.T("Documents.Overview.Filters.Search")"
+								  Value="@searchText"
+								  ValueChanged="OnSearchChanged"
+								  Immediate="true"
+								  Variant="Variant.Outlined"
+								  Adornment="Adornment.Start"
+								  AdornmentIcon="@Icons.Material.Filled.Search" />
+					<MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(!CanSearch)" OnClick="SearchAsync">@LanguageService.T("Documents.Review.Refresh")</MudButton>
+				</MudStack>
+
+				@if (searching)
+				{
+					<MudProgressLinear Indeterminate="true" />
+				}
+				else if (!string.IsNullOrWhiteSpace(searchError))
+				{
+					<MudAlert Severity="Severity.Warning">@searchError</MudAlert>
+				}
+
+				@if (!string.IsNullOrWhiteSpace(errorMessage))
+				{
+					<MudAlert Severity="Severity.Error">@errorMessage</MudAlert>
+				}
+
+				@if (candidates.Count == 0)
+				{
+					<MudAlert Severity="Severity.Info">@LanguageService.T("Documents.OptionalWorkflow.AccountingHandoff.Unavailable")</MudAlert>
+				}
+				else
+				{
+					<MudPaper Outlined="true" Class="pa-3 mb-2">
+						<MudStack Spacing="1">
+							<MudText Typo="Typo.subtitle2">@LanguageService.T("Documents.OptionalWorkflow.AccountingHandoff.QueueTitle")</MudText>
+							<MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap" Class="document-review-classification-chip-row">
+								<MudChip T="string" Color="Color.Primary">@LanguageService.T("Documents.OptionalWorkflow.AccountingHandoff.QueueSelected"): @SelectedCount</MudChip>
+								<MudChip T="string" Color="Color.Info">@LanguageService.T("Documents.OptionalWorkflow.AccountingHandoff.QueueSubmit"): @SelectedSubmitCount</MudChip>
+								<MudChip T="string" Color="Color.Warning">@LanguageService.T("Documents.OptionalWorkflow.AccountingHandoff.QueueRetry"): @SelectedRetryCount</MudChip>
+								<MudChip T="string" Color="Color.Success">@LanguageService.T("Documents.OptionalWorkflow.AccountingHandoff.QueueReconcile"): @SelectedReconcileCount</MudChip>
+							</MudStack>
+							@if (SelectedCount == 0)
+							{
+								<MudAlert Severity="Severity.Info" Dense="true">@LanguageService.T("Documents.OptionalWorkflow.AccountingHandoff.QueueEmpty")</MudAlert>
+							}
+							<MudCheckBox T="bool"
+									 Value="@executionConfirmed"
+									 ValueChanged="ConfirmExecutionChanged"
+									 Label="@LanguageService.T("Documents.OptionalWorkflow.AccountingHandoff.ConfirmExecution")"
+									 Disabled="@(!HasAccountingHandoffPermission || SelectedCount == 0 || submitting)" />
+							<MudButton Variant="Variant.Text" Color="Color.Default" Disabled="@(SelectedCount == 0 || submitting)" OnClick="ClearSelectionQueue">@LanguageService.T("Documents.OptionalWorkflow.AccountingHandoff.ClearSelection")</MudButton>
+						</MudStack>
+					</MudPaper>
+
+					<MudTable Dense="true" Hover="true" Items="candidates">
+						<HeaderContent>
+							<MudTh></MudTh>
+							<MudTh>@LanguageService.T("Documents.Relationships.Status")</MudTh>
+							<MudTh>@LanguageService.T("Documents.Relationships.Kind")</MudTh>
+							<MudTh>@LanguageService.T("Documents.Relationships.Source")</MudTh>
+							<MudTh>@LanguageService.T("Documents.Relationships.Target")</MudTh>
+							<MudTh>@LanguageService.T("Documents.OptionalWorkflow.AccountingHandoff.ExternalReference")</MudTh>
+							<MudTh>@LanguageService.T("Documents.OptionalWorkflow.AccountingHandoff.LastConfirmation")</MudTh>
+						</HeaderContent>
+						<RowTemplate>
+							<MudTd DataLabel="Select">
+								<MudCheckBox T="bool" Value="@IsSelected(context.Relationship.Id)"
+											 ValueChanged="@(v => ToggleSelection(context.Relationship.Id, v))"
+											 Disabled="@submitting" />
+							</MudTd>
+							<MudTd DataLabel="Status">
+								<MudChip T="string" Color="@AccountingStatusColor(context.Relationship.Status)">@RelationshipStatusText(context.Relationship.Status)</MudChip>
+							</MudTd>
+							<MudTd DataLabel="Kind">@RelationshipKindText(context.Relationship.Kind)</MudTd>
+							<MudTd DataLabel="Source">@context.Relationship.SourceEntityKind @context.Relationship.SourceEntityId</MudTd>
+							<MudTd DataLabel="Target">@context.Relationship.TargetEntityKind @context.Relationship.TargetEntityId</MudTd>
+							<MudTd DataLabel="ExternalReference">@(string.IsNullOrWhiteSpace(context.Relationship.AccountingExternalReference) ? "-" : context.Relationship.AccountingExternalReference)</MudTd>
+							<MudTd DataLabel="LastConfirmation">@FormatAccountingTimestamp(context.Relationship.AccountingLastConfirmedAt)</MudTd>
+						</RowTemplate>
+					</MudTable>
+
+					<MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+						<MudTextField T="string" Value="@reconcileExternalReference" ValueChanged="@(v => reconcileExternalReference = v)"
+									  Label="@LanguageService.T("Documents.OptionalWorkflow.AccountingHandoff.ExternalReference")"
+									  Disabled="@(!HasAccountingHandoffPermission || submitting)" Immediate="true" />
+						<MudTextField T="string" Value="@handoffComment" ValueChanged="@(v => handoffComment = v)"
+									  Label="@LanguageService.T("Documents.OptionalWorkflow.AccountingHandoff.Comment")"
+									  Disabled="@(!HasAccountingHandoffPermission || submitting)" Immediate="true" />
+					</MudStack>
+
+					<MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+						<MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="@(!CanSubmitSelected)" OnClick="SubmitSelectedAsync">@LanguageService.T("Documents.OptionalWorkflow.AccountingHandoff.Submit")</MudButton>
+						<MudButton Variant="Variant.Outlined" Color="Color.Warning" Disabled="@(!CanRetrySelected)" OnClick="RetrySelectedAsync">@LanguageService.T("Documents.OptionalWorkflow.AccountingHandoff.Retry")</MudButton>
+						<MudButton Variant="Variant.Outlined" Color="Color.Success" Disabled="@(!CanReconcileAcceptedSelected)" OnClick="ReconcileAcceptedSelectedAsync">@LanguageService.T("Documents.OptionalWorkflow.AccountingHandoff.ReconcileAccepted")</MudButton>
+						<MudButton Variant="Variant.Outlined" Color="Color.Error" Disabled="@(!CanReconcileRejectedSelected)" OnClick="ReconcileRejectedSelectedAsync">@LanguageService.T("Documents.OptionalWorkflow.AccountingHandoff.ReconcileRejected")</MudButton>
+					</MudStack>
+				}
+			</MudStack>
+		</MudPaper>
+</PermissionGatePanel>

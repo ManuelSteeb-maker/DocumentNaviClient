@@ -1,0 +1,185 @@
+name: Reusable Validation
+
+env:
+  CI: true
+
+on:
+  workflow_call:
+    inputs:
+      job-name:
+        required: true
+        type: string
+      test-results-artifact-name:
+        required: true
+        type: string
+      coverage-artifact-name:
+        required: true
+        type: string
+      test-reporter-name:
+        required: true
+        type: string
+      use-prerelease-packages:
+        required: false
+        type: boolean
+        default: false
+    secrets:
+      USERNAME:
+        required: true
+      TOKEN:
+        required: true
+
+jobs:
+  validate:
+    name: ${{ inputs.job-name }}
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Add GitHub NuGet source
+        run: |
+          dotnet nuget add source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json" \
+            --name "github" \
+            --username "${{ secrets.USERNAME }}" \
+            --password "${{ secrets.TOKEN }}" \
+            --store-password-in-clear-text
+
+      - name: Compute pre-release package version pattern
+        if: ${{ inputs.use-prerelease-packages }}
+        shell: pwsh
+        run: |
+          $props = Get-Content Directory.Build.props -Raw
+          $versionPrefix = [regex]::Match($props, '<VersionPrefix>([^<]+)</VersionPrefix>').Groups[1].Value
+          if ([string]::IsNullOrWhiteSpace($versionPrefix)) {
+            throw "Unable to determine VersionPrefix from Directory.Build.props"
+          }
+
+          "PRE_RELEASE_PACKAGE_VERSION=$versionPrefix.*-*" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Use pre-release package references
+        id: prerelease-references
+        if: ${{ inputs.use-prerelease-packages }}
+        shell: pwsh
+        run: |
+          $projects = @(
+            'LilyMassage/LilyMassage.csproj',
+            'TestUI/TestUI.csproj'
+          )
+
+          foreach ($project in $projects) {
+            [xml]$xml = Get-Content $project
+            $itemGroup = $xml.Project.ItemGroup | Where-Object { $_.Condition -eq "'`$(CI)' == 'true'" }
+            if ($null -eq $itemGroup) {
+              throw "Unable to find CI ItemGroup in $project"
+            }
+
+            $packageReference = $itemGroup.PackageReference | Where-Object { $_.Include -eq 'Razor.Components' }
+            if ($null -eq $packageReference) {
+              throw "Unable to find Razor.Components PackageReference in $project"
+            }
+
+            $packageReference.Version = $env:PRE_RELEASE_PACKAGE_VERSION
+            $xml.Save($project)
+          }
+
+      - name: Restore solution
+        run: dotnet restore RazorApp.slnx
+
+      - name: Build solution
+        run: dotnet build RazorApp.slnx --configuration Release --no-restore --no-logo
+
+      - name: Run integration tests
+        run: |
+          mkdir -p ./test-results/integration
+          dotnet test Tests/RazzorApp.IntegrationTests/RazorApp.IntegrationTests.csproj \
+            --configuration Release \
+            --no-restore \
+            --no-build \
+            --logger "trx;LogFileName=RazorApp.IntegrationTests.trx" \
+            --results-directory ./test-results/integration \
+            --collect:"XPlat Code Coverage"
+
+      - name: Run unit tests
+        run: |
+          mkdir -p ./test-results/unit
+          dotnet test Tests/RazorApp.UnitTests/RazorApp.UnitTests.csproj \
+            --configuration Release \
+            --no-restore \
+            --no-build \
+            --logger "trx;LogFileName=RazorApp.UnitTests.trx" \
+            --results-directory ./test-results/unit \
+            --collect:"XPlat Code Coverage"
+
+      - name: Run component tests
+        run: |
+          mkdir -p ./test-results/components
+          dotnet test Tests/RazorApp.Components.Tests/RazorApp.Components.Tests.csproj \
+            --configuration Release \
+            --no-restore \
+            --no-build \
+            --logger "trx;LogFileName=RazorApp.Components.Tests.trx" \
+            --results-directory ./test-results/components \
+            --collect:"XPlat Code Coverage"
+
+      - name: Upload test results
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ${{ inputs.test-results-artifact-name }}
+          path: test-results/
+          if-no-files-found: ignore
+
+      - name: Publish test results to GitHub UI
+        if: ${{ always() && hashFiles('test-results/**/*.trx') != '' }}
+        continue-on-error: true
+        uses: dorny/test-reporter@v3.0.0
+        with:
+          name: ${{ inputs.test-reporter-name }}
+          path: test-results/**/*.trx
+          reporter: dotnet-trx
+          fail-on-error: false
+
+      - name: Generate code coverage report
+        if: ${{ always() && hashFiles('test-results/**/coverage.cobertura.xml') != '' }}
+        continue-on-error: true
+        uses: danielpalme/ReportGenerator-GitHub-Action@5.6.0
+        with:
+          reports: 'test-results/**/coverage.cobertura.xml'
+          targetdir: 'test-results/coverage-report'
+          reporttypes: 'MarkdownSummaryGithub;HtmlInline;Cobertura;Badges'
+
+      - name: Add coverage summary to job summary
+        if: always()
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $summary = "test-results/coverage-report/SummaryGithub.md"
+          if (Test-Path $summary) {
+            Get-Content $summary | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          } else {
+            "## Code coverage`n`nNo coverage report was produced." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          }
+
+      - name: Upload HTML coverage report
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ${{ inputs.coverage-artifact-name }}
+          path: test-results/coverage-report/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Restore original package references
+        if: ${{ always() && inputs.use-prerelease-packages && steps.prerelease-references.outcome != 'skipped' }}
+        shell: bash
+        run: git restore -- LilyMassage/LilyMassage.csproj TestUI/TestUI.csproj

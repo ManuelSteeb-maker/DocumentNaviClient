@@ -1,0 +1,118 @@
+@using Razor.Components.Common
+@using DocumentNavi.Models.Crm
+@inherits Base
+
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="2">
+            <MudPaper Outlined="true" Class="pa-2">
+                <MudStack Spacing="1">
+                    <MudText Typo="Typo.subtitle2">@LanguageService.T("Documents.Review.Provenance.Title")</MudText>
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Class="document-review-classification-chip-row">
+                        <MudChip T="string" Color="Color.Info" Class="document-review-meta-chip">@ProviderText(Extraction.Provider)</MudChip>
+                        @if (!string.IsNullOrWhiteSpace(Extraction.RoutingReason))
+                        {
+                            <MudChip T="string" Color="Color.Secondary" Class="document-review-meta-chip">@RoutingReasonText(Extraction.RoutingReason)</MudChip>
+                        }
+                        @if (UnknownProvenance)
+                        {
+                            <MudChip T="string" Color="Color.Warning" Class="document-review-meta-chip">@LanguageService.T("Documents.Review.Provenance.Unknown")</MudChip>
+                        }
+                    </MudStack>
+                    <MudText Typo="Typo.caption">@LanguageService.T("Documents.Review.Provenance.RunNumber"): @Extraction.RunNumber</MudText>
+                    <MudText Typo="Typo.caption">@LanguageService.T("Documents.Review.Provenance.ExtractedAt"): @Extraction.ExtractedAt.ToLocalTime()</MudText>
+                    <MudText Typo="Typo.caption">@LanguageService.T("Documents.Review.Provenance.Model"): @AvailabilityText(Extraction.ModelId)</MudText>
+                    <MudText Typo="Typo.caption">@LanguageService.T("Documents.Review.Provenance.ApiVersion"): @AvailabilityText(Extraction.ApiVersion)</MudText>
+                    <MudText Typo="Typo.caption">@LanguageService.T("Documents.Review.Provenance.Deployment"): @AvailabilityText(Extraction.DeploymentName)</MudText>
+                    <MudText Typo="Typo.caption">@LanguageService.T("Documents.Review.Provenance.PromptVersion"): @AvailabilityText(Extraction.PromptVersion)</MudText>
+                    @if (!string.IsNullOrWhiteSpace(Extraction.SchemaVersion))
+                    {
+                        <MudText Typo="Typo.caption">@LanguageService.T("Documents.Review.Provenance.SchemaVersion"): @Extraction.SchemaVersion</MudText>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(Extraction.TaxonomyVersion))
+                    {
+                        <MudText Typo="Typo.caption">@LanguageService.T("Documents.Review.Provenance.TaxonomyVersion"): @Extraction.TaxonomyVersion</MudText>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(Extraction.ConfigurationVersion))
+                    {
+                        <MudText Typo="Typo.caption">@LanguageService.T("Documents.Review.Provenance.ConfigurationVersion"): @Extraction.ConfigurationVersion</MudText>
+                    }
+                    <MudText Typo="Typo.caption">@LanguageService.T("Documents.Review.Provenance.SourceContentVersion"): @SourceContentVersionText(Extraction.SourceContentVersion)</MudText>
+                    @if (EvidenceDiagnostics.Count > 0)
+                    {
+                        <MudAlert Severity="Severity.Warning" Dense="true">@LanguageService.T("Documents.Review.Diagnostics.Title")</MudAlert>
+                        <MudStack Spacing="0">
+                            @foreach (var diagnostic in EvidenceDiagnostics)
+                            {
+                                <MudText Typo="Typo.caption">@diagnostic</MudText>
+                            }
+                        </MudStack>
+                    }
+                </MudStack>
+            </MudPaper>
+            <MudPaper Outlined="true" Class="pa-2">
+                <MudStack Spacing="1">
+                    <MudText Typo="Typo.subtitle2">@LanguageService.T("Documents.Monetary.Title")</MudText>
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Class="document-review-classification-chip-row">
+                        <MudChip T="string" Color="Color.Info" Class="document-review-meta-chip">@LanguageService.T($"Documents.Monetary.AggregateKind.{Extraction.MonetaryAggregateKind}")</MudChip>
+                        <MudChip T="string" Color="@(Extraction.AccountingValueStatus == DocumentAccountingValueStatus.Authoritative ? Color.Success : Color.Warning)" Class="document-review-meta-chip">@LanguageService.T($"Documents.Review.AccountingValueStatus.{Extraction.AccountingValueStatus}")</MudChip>
+                    </MudStack>
+                    <MudText Typo="Typo.caption">@LanguageService.T("Documents.Monetary.CandidateTotal"): @MonetaryCandidateText(Extraction.TotalAmount, Extraction.Currency)</MudText>
+                    @if (Extraction.AccountingValueStatus == DocumentAccountingValueStatus.Authoritative)
+                    {
+                        <MudText Typo="Typo.caption">@LanguageService.T("Documents.Monetary.AuthoritativeTotal"): @MonetaryAuthoritativeText(Extraction)</MudText>
+                    }
+                    else
+                    {
+                        <MudText Typo="Typo.caption">@LanguageService.T("Documents.Monetary.AuthoritativeUnavailable")</MudText>
+                    }
+                    @foreach (var reasonCode in Extraction.MonetaryReasonCodes)
+                    {
+                        <MudText Typo="Typo.caption">@LanguageService.T($"Documents.Monetary.Reason.{reasonCode}")</MudText>
+                    }
+                </MudStack>
+            </MudPaper>
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Close">@LanguageService.T("Common.Close")</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    public IMudDialogInstance Dialog { get; set; } = default!;
+
+    [Parameter]
+    public ReadDocumentExtractionDto Extraction { get; set; } = default!;
+
+    [Parameter]
+    public bool UnknownProvenance { get; set; }
+
+    [Parameter]
+    public IReadOnlyList<string> EvidenceDiagnostics { get; set; } = [];
+
+    private string AvailabilityText(string? value) => string.IsNullOrWhiteSpace(value)
+        ? LanguageService.T("Documents.Review.Provenance.Unavailable")
+        : value;
+
+    private string SourceContentVersionText(string? value) => string.IsNullOrWhiteSpace(value)
+        ? LanguageService.T("Documents.Review.Provenance.Unavailable")
+        : value;
+
+    private string ProviderText(string? provider) => string.IsNullOrWhiteSpace(provider)
+        ? LanguageService.T("Documents.Review.Provenance.Unavailable")
+        : provider;
+
+    private string RoutingReasonText(string reasonCode) => LanguageService.T($"Documents.Review.RoutingReason.{reasonCode}");
+
+    private string MonetaryCandidateText(decimal? amount, string? currency) => amount is { } total && !string.IsNullOrWhiteSpace(currency)
+        ? $"{total} {currency}"
+        : LanguageService.T("Documents.Monetary.UnavailableCandidate");
+
+    private string MonetaryAuthoritativeText(ReadDocumentExtractionDto model) => model.AuthoritativeTotalAmount is { } amount && !string.IsNullOrWhiteSpace(model.AuthoritativeCurrency)
+        ? $"{amount} {model.AuthoritativeCurrency}"
+        : LanguageService.T("Documents.Monetary.AuthoritativeUnavailable");
+
+    private void Close() => Dialog.Close();
+}

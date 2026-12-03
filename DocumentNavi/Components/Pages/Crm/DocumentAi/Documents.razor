@@ -1,0 +1,221 @@
+@page "/crm/documents"
+@using Microsoft.AspNetCore.Authorization
+@using Razor.Components.JobUpdates
+@using DocumentNavi.Models.Crm
+@using static Razor.Helpers.DocumentFormatting
+@using Razor.Components.Common
+@using Razor.Components.GenericGrid
+@using Razor.Components.Indicators
+@using Razor.Components.Permission
+@using Razor.Services
+@attribute [Menu("Nav.Documents", Workspace = "Nav.Documents", WorkspaceOrder = 30, Icon = Icons.Material.Filled.Description, Order = 30, GroupOrder = 20)]
+@attribute [Authorize(Roles = "admin")]
+@inherits Base
+@implements IDisposable
+
+<PageHeaderBlock PageTitleText="@LanguageService.T("Nav.Documents")"
+                 HeaderText="@LanguageService.T("Nav.Documents")" />
+<PermissonGate HasAccess="CanManageDocuments">
+    <DeniedContent>
+        <MudAlert Severity="Severity.Error">@LanguageService.T("Documents.Error.Authorization")</MudAlert>
+    </DeniedContent>
+    <ChildContent>
+        <JobUpdatePanel JobKey="@scanJobId"
+                    ManageSignalR="true"
+                    DisplayMode="JobUpdateDisplayMode.Inline"
+                    HubName="DocumentScanNotifications"
+                    IsVisible="@isJobPanelVisible"
+                    AutoHideOnTerminalState="true"
+                    StateChanged="@HandleScanStateChangedAsync" />
+    <JobUpdatePanel JobKey="@bulkReviewJobId"
+                    ManageSignalR="true"
+                    DisplayMode="JobUpdateDisplayMode.Snackbar"
+                    HubName="DocumentExtractionNotifications"
+                    IsVisible="false"
+                    OnCompleted="@HandleBulkReviewCompletedAsync" />
+    <JobUpdatePanel JobKey="@reevaluationJobId"
+                    ManageSignalR="true"
+                    DisplayMode="JobUpdateDisplayMode.Snackbar"
+                    HubName="DocumentExtractionNotifications"
+                    IsVisible="@(reevaluationJobId is not null)"
+                    OnCompleted="@HandleReevaluationCompletedAsync" />
+	@if (editDocumentId is not null)
+	{
+		<MudPaper Class="pa-4">
+			<MudText Typo="Typo.h6">@LanguageService.T("Documents.Edit")</MudText>
+			<GenericEdit TItem="DocumentEditModel" EditId="@editDocumentId"
+						 GetEndpoint="api/Documents" SaveEndpoint="api/Documents"
+						 ImageDownloadEndpoint="api/Documents/{id:guid}/content"
+						 CollectionSections="@EditSections" OnSaved="@HandleEditSavedAsync"
+						 OnCancelled="@CloseEdit"
+						 ShowHeaderCloseButton="true" />
+		</MudPaper>
+		@if (editDocumentDetail is not null)
+		{
+			<MudPaper Class="pa-4 mt-4">
+				<DocumentRowDetail @key="editDocumentDetail.Id"
+								   Document="@editDocumentDetail"
+								   OnDownload="@DownloadDocumentAsync" />
+			</MudPaper>
+		}
+	}
+	else
+	{
+		<MudTabs Outlined="true" Rounded="true" Class="mt-2" ActivePanelIndex="@activeWorkspaceTabIndex" ActivePanelIndexChanged="OnWorkspaceTabChangedAsync">
+			<MudTabPanel Text="@LanguageService.T("Documents.Tab.Documents")">
+				@if (hasExportCapability == false)
+				{
+					<MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">@LanguageService.T("Documents.Workspace.CapabilityUnavailable")</MudAlert>
+				}
+
+				<GenericGrid @ref="documentGrid"
+							 TItem="DocumentMetadata"
+							 ApiEndpoint="@DocumentApiEndpoint"
+							 EnableDeleteAction="true"
+							 UseFullDeleteAction="true"
+							 OnDeleteAction="@DeleteDocumentAsync"
+							 EnableEditAction="true"
+							 OnEditAction="@EditDocument"
+							 EnableRowExpansion="true"
+							 EnableSelectionColumn="true"
+							 EnableColumnResizing="true"
+							 @bind-SelectedItems="selectedDocuments"
+							 RowDetailLoadMode="GridRowDetailLoadMode.OnDemand"
+							 CellTemplates="@DocumentCellTemplates"
+							 RowDetailTemplate="@renderFragment">
+					<ToolbarContent>
+						<MudButton Href="@ReviewWorkspaceHref" StartIcon="@Icons.Material.Filled.FactCheck">@LanguageService.T("Nav.DocumentReview")</MudButton>
+						<DocumentUpload TResponse="DocumentMetadata"
+										Mode="DocumentUploadRenderMode.SidePanel"
+										Presentation="DocumentUploadPresentation.ToolbarButton"
+										AllowMultiple="true"
+										ShowScanOnUploadToggle="true"
+										@bind-ScanOnUpload="scanOnUpload"
+										UploadRequest="@CreateUploadRequest()"
+										ShowCancelAction="true"
+										TitleKey="Documents.Upload.Title"
+										HelpTextKey="Documents.Upload.Help"
+										BuildFormFields="@BuildFormFields"
+										OnBulkUploaded="@HandleBulkUploadedAsync"
+										ServerMessageDialogConfirmTextKey="Documents.Upload.Confirm"
+										ShowSuccessServerMessageDialogs="false"
+										ServerMessageDisplayMode="@DocumentUploadServerMessageDisplayMode.Dialog"
+										ServerMessageDialogTrigger="@DocumentUploadServerMessageDialogTrigger.All"
+										OnCompleted="@(async () => await HandleUploadCompletedAsync())" />
+						<MudButton Variant="Variant.Outlined"
+								   Color="Color.Primary"
+								   Disabled="@(selectedDocuments.Count == 0 || isScanStarting)"
+								   OnClick="@RescanSelectedAsync">@LanguageService.T("Documents.Rescan")
+						</MudButton>
+						<MudButton Variant="@(activeSavedViewKey == AllSavedViewKey ? Variant.Filled : Variant.Outlined)" 
+								   Size="Size.Small" 
+								   OnClick="@(() => ApplySavedViewAsync(AllSavedViewKey))">@LanguageService.T("Documents.SavedView.All")
+						</MudButton>
+						<MudButton Variant="@(activeSavedViewKey == MyReviewsSavedViewKey ? Variant.Filled : Variant.Outlined)" 
+								   Size="Size.Small" 
+								   OnClick="@(() => ApplySavedViewAsync(MyReviewsSavedViewKey))">@LanguageService.T("Documents.SavedView.MyReviews")
+						</MudButton>
+						<MudButton Variant="@(activeSavedViewKey == UnknownMixedSavedViewKey ? Variant.Filled : Variant.Outlined)" 
+								   Size="Size.Small" 
+								   OnClick="@(() => ApplySavedViewAsync(UnknownMixedSavedViewKey))">@LanguageService.T("Documents.SavedView.UnknownMixed")
+						</MudButton>
+						<MudButton Variant="@(activeSavedViewKey == SourceConflictsSavedViewKey ? Variant.Filled : Variant.Outlined)" 
+								   Size="Size.Small" 
+								   OnClick="@(() => ApplySavedViewAsync(SourceConflictsSavedViewKey))">@LanguageService.T("Documents.SavedView.SourceConflicts")
+						</MudButton>
+
+					</ToolbarContent>
+				</GenericGrid>
+			</MudTabPanel>
+			<MudTabPanel Text="@LanguageService.T("Documents.Tab.Extractions")">
+				<DocumentExtractionExplorer Items="extractionCategoryNodes"
+										   TreeVersion="_extractionTreeVersion"
+										   SelectedItems="selectedExtractionNodes"
+										   SelectedItemsChanged="OnExtractionSelectionChanged"
+										   MaxSelection="MaxBulkReviewCount"
+										   ShowPendingOnly="showPendingOnly"
+										   ShowPendingOnlyChanged="OnPendingOnlyChanged"
+										   SearchText="extractionSearchText"
+										   SearchTextChanged="OnExtractionSearchChanged"
+										   Direction="extractionDirection"
+										   DirectionChanged="OnExtractionDirectionChanged"
+										   From="extractionFrom"
+										   FromChanged="OnExtractionFromChanged"
+										   To="extractionTo"
+										   ToChanged="OnExtractionToChanged"
+										   IsBulkReviewing="isBulkReviewing"
+										   IsReevaluating="isReevaluating"
+										   SelectedAiCategoryCount="SelectedAiCategoryNodes.Count"
+										   OnBulkApprove="BulkApproveAsync"
+										   OnBulkReject="BulkRejectAsync"
+										   OnReevaluateSelectedCategories="ReevaluateSelectedCategoriesAsync"
+										   OnClearSelection="ClearExtractionSelection"
+										   OnReviewSelectedAiCategories="ReviewSelectedAiCategoriesAsync"
+										   LoadChildrenAsync="LoadExtractionChildrenAsync"
+										   HasChildrenSelector="HasExtractionChildren"
+										   ItemKeySelector="ExtractionKey"
+										   SelectableSelector="IsExtractionSelectable" />
+			</MudTabPanel>
+		</MudTabs>
+	}
+	</ChildContent>
+</PermissonGate>
+
+@code{
+    private RenderFragment<DocumentMetadata> renderFragment => d =>
+        @<DocumentRowDetail @key="d.Id" Document="@d" RefreshVersion="@detailVersion"
+                            ReviewReturnUrl="@CurrentDocumentsContextPath"
+                            OnRowChanged="@RefreshRows" OnDownload="@DownloadDocumentAsync" />;
+
+    private IReadOnlyDictionary<string, RenderFragment<DocumentMetadata>> DocumentCellTemplates =>
+        new Dictionary<string, RenderFragment<DocumentMetadata>>(StringComparer.OrdinalIgnoreCase)
+        {
+            [nameof(DocumentMetadata.Title)] = d =>
+                @<span>@d.Title <MudButton Href="@($"/crm/documents/review/{d.Id}?facet=pending{(bulkReviewJobId is { } job ? $"&jobId={job}" : "")}")"
+                                         Size="Size.Small">@LanguageService.T("Documents.OpenReview")</MudButton></span>, 
+            [nameof(DocumentMetadata.ProcessingStatus)] = d =>
+                @<MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
+                    <StatusChip Severity="@(d.ProcessingStatus == DocumentProcessingStatus.Failed ? StatusSeverity.Error :
+                        d.ProcessingStatus == DocumentProcessingStatus.Completed ? StatusSeverity.Success : StatusSeverity.Info)"
+                        Text="@ProcessingText(d)" IsAi="true" />
+                    @if (TryGetBatchItem(d, out var batchItem) && batchItem is not null)
+                    {
+                        <StatusChip Severity="@BatchOutcomeSeverity(batchItem)"
+                                    Text="@BatchOutcomeLabel(batchItem)"
+                                    IsAi="true" />
+                    }
+                </MudStack>,
+            [nameof(DocumentMetadata.ClassificationConfidence)] = d =>
+                @<ConfidenceIndicator Value="@d.ClassificationConfidence" Variant="ConfidenceIndicatorVariant.Bar"
+                                      Thresholds="@DocumentPipeline.ReviewThresholds" />,
+            [nameof(DocumentMetadata.ApprovalStatus)] = d =>
+                @<StatusChip Severity="@(d.ApprovalStatus == DocumentApprovalStatus.Approved ? StatusSeverity.Success :
+                    d.ApprovalStatus == DocumentApprovalStatus.Rejected ? StatusSeverity.Error : StatusSeverity.Warning)"
+                    Text="@LanguageService.T($"Documents.Review.{d.ApprovalStatus}")" />,
+            [nameof(DocumentMetadata.LastFailedStep)] = d =>
+                @<span>@(d.LastFailedStep is { } step ? LanguageService.T($"Documents.Pipeline.{step}") : LanguageService.T("Documents.Pipeline.None"))</span>
+        };
+
+    private static readonly IReadOnlyCollection<GenericEditCollectionSection<DocumentEditModel>> EditSections =
+    [
+        new()
+        {
+            Key = "extraction",
+            Title = "Documents.Extraction.Title",
+            IsExpandedByDefault = true,
+            IsVisible = document => document.Id != Guid.Empty,
+            ContentTemplate = document =>
+                @<DocumentExtractionSection DocumentId="@document.Id" ProcessingStatus="@document.ProcessingStatus" />
+        }
+    ];
+
+    private IReadOnlyDictionary<string, RenderFragment<ReadDocumentExtractionListDto>> ConfidenceCellTemplates =>
+        new Dictionary<string, RenderFragment<ReadDocumentExtractionListDto>>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["ClassificationConfidence"] = item => RenderConfidenceChip(item.ClassificationConfidence),
+            [nameof(ReadDocumentExtractionListDto.DocumentTitle)] = item =>
+                @<span>@item.DocumentTitle <MudButton Href="@($"/crm/documents/review/{item.DocumentId}?facet={(showPendingOnly ? "pending" : "all")}{(bulkReviewJobId is { } job ? $"&jobId={job}" : "")}")"
+                                                    Size="Size.Small">@LanguageService.T("Documents.OpenReview")</MudButton></span>
+        };
+
+}

@@ -1,0 +1,110 @@
+@using Razor.Components
+@using Razor.Navigation
+@inherits LayoutComponentBase
+@inject Razor.Services.LanguageService Lang
+@inject Razor.Services.CurrentUserService CurrentUser
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+@inject DocumentNavi.Services.Documents.DocumentReviewQueueState ReviewQueue
+@implements IDisposable
+
+<AppBootstrap TenantId="DocumentNavi"> @* todo: check tenant handling *@
+	<div class="lily-layout">
+		<header class="lily-header">
+			<div class="lily-header-inner">
+				<a href="/" class="lily-logo">
+					<span class="lily-logo-icon">🌸</span>
+					<span class="lily-logo-text">Test UI</span>
+				</a>
+
+				<nav class="lily-nav" aria-label="Primary">
+					<ResponsiveAutoMenuNav LinkClass="lily-nav-link" TextResolver="@ResolveMenuText" IconResolver="@IconResolver" />
+					<div class="lily-lang-switch">
+						<button class="lily-lang-btn @(Lang.CurrentLanguage == "de-DE" ? "active" : "")" @onclick='() => ChangeLanguage("de-DE")'>DE</button>
+						<button class="lily-lang-btn @(Lang.CurrentLanguage == "zh-CN" ? "active" : "")" @onclick='() => ChangeLanguage("zh-CN")'>中文</button>
+					</div>
+				</nav>
+			</div>
+		</header>
+
+		<main class="lily-main">
+			@Body
+		</main>
+	</div>
+</AppBootstrap>
+
+@code {
+	private readonly CancellationTokenSource lifetime = new();
+	private bool disposed;
+	private int refreshVersion;
+
+	/// <inheritdoc />
+	protected override async Task OnInitializedAsync()
+	{
+		ReviewQueue.OnChange += RefreshMenu;
+		CurrentUser.OnChange += RefreshCounts;
+		Lang.OnChange += RefreshMenu;
+		Navigation.LocationChanged += NavigationChanged;
+		await RefreshPermissionsAndCountsAsync();
+	}
+
+	private string ResolveMenuText(string key) => key == "Nav.DocumentReview" && ReviewQueue.PendingCount is { } count
+		? $"{Lang.T(key)} ({count})" : Lang.T(key);
+
+	private string WorkspaceText(string key) => key == "Nav.DocumentReview" && ReviewQueue.PendingCount is { } count
+		? $"{Lang.T(key)} ({count})" : Lang.T(key);
+
+
+	private void NavigationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+	{
+		RefreshMenu();
+	}
+
+	private void RefreshMenu() => _ = InvokeAsync(StateHasChanged);
+
+	private void RefreshCounts() => _ = InvokeAsync(async () =>
+	{
+		if (!disposed)
+			await RefreshPermissionsAndCountsAsync();
+	});
+
+	private async Task RefreshPermissionsAndCountsAsync()
+	{
+		var version = Interlocked.Increment(ref refreshVersion);
+		await ReviewQueue.RefreshAsync(lifetime.Token);
+
+		if (disposed || version != refreshVersion)
+			return;
+
+		await InvokeAsync(StateHasChanged);
+	}
+
+	/// <inheritdoc />
+	public void Dispose()
+	{
+		if (disposed) return;
+		disposed = true;
+		ReviewQueue.OnChange -= RefreshMenu;
+		CurrentUser.OnChange -= RefreshCounts;
+		Lang.OnChange -= RefreshMenu;
+		Navigation.LocationChanged -= NavigationChanged;
+		lifetime.Cancel();
+		lifetime.Dispose();
+	}
+
+	private async Task ChangeLanguage(string languageCode)
+	{
+		if (Lang.CurrentLanguage != languageCode)
+		{
+			await JS.InvokeVoidAsync("localStorage.setItem", "selectedLanguage", languageCode);
+			await Lang.SetLanguageAsync(languageCode);
+		}
+	}
+
+	private Func<AutoMenuItem, string> IconResolver = (item) => (item.Title, StringComparison.CurrentCultureIgnoreCase) switch
+	{
+		("Nav.Customer", StringComparison.CurrentCultureIgnoreCase) => Icons.Custom.Brands.Apple,
+		("Nav.About", StringComparison.CurrentCultureIgnoreCase) => Icons.Material.Filled.AccessAlarm,
+		_ => Icons.Custom.Uncategorized.WaterMelon
+	};
+}

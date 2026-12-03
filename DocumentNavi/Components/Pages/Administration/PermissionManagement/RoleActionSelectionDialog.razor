@@ -1,0 +1,92 @@
+@namespace DocumentNavi.Components.Pages.Administration.PermissionManagement
+@using Razor.Components.Common
+@inherits Base
+
+<MudDialog>
+	<DialogContent>
+		<MudStack Spacing="1">
+			<MudText Typo="Typo.body1">@LanguageService.T("AuthorizationManagement.UserAccess.RoleAction.Description")</MudText>
+			<MudText Typo="Typo.caption">@LanguageService.T("AuthorizationManagement.UserAccess.RoleAction.AssignOnlyMatching")</MudText>
+			<MudText Typo="Typo.body2">@LanguageService.T("AuthorizationManagement.UserAccess.AssignRole"): @UnassignedCount</MudText>
+			@if (UnassignedRoleNames.Count > 0)
+			{
+				<MudChipSet T="string" Class="mb-1">
+					@foreach (var roleName in UnassignedRoleNames)
+					{
+						<MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined">@roleName</MudChip>
+					}
+				</MudChipSet>
+			}
+			<MudText Typo="Typo.body2">@LanguageService.T("AuthorizationManagement.UserAccess.UnassignRole"): @AssignedCount</MudText>
+			@if (AssignedRoleNames.Count > 0)
+			{
+				<MudChipSet T="string">
+					@foreach (var roleName in AssignedRoleNames)
+					{
+						<MudChip T="string" Color="Color.Warning" Variant="Variant.Outlined">@roleName</MudChip>
+					}
+				</MudChipSet>
+			}
+		</MudStack>
+	</DialogContent>
+	<DialogActions>
+		<MudStack Spacing="1" Style="width:100%;">
+			<MudCheckBox T="bool" @bind-Value="applyAssign" Disabled="@(UnassignedCount == 0)">
+				@LanguageService.T("AuthorizationManagement.UserAccess.AssignRole") (@UnassignedCount)
+			</MudCheckBox>
+			<MudCheckBox T="bool" @bind-Value="applyUnassign" Disabled="@(AssignedCount == 0)">
+				@LanguageService.T("AuthorizationManagement.UserAccess.UnassignRole") (@AssignedCount)
+			</MudCheckBox>
+			<MudStack Row="true" Justify="Justify.FlexEnd" Spacing="2">
+				<MudButton Variant="Variant.Text" OnClick="Cancel">@LanguageService.T("Common.Cancel")</MudButton>
+				<MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(!applyAssign && !applyUnassign)" OnClick="AcceptSelection">
+					@LanguageService.T("AuthorizationManagement.UserAccess.RoleAction.SelectAction")
+				</MudButton>
+			</MudStack>
+		</MudStack>
+	</DialogActions>
+</MudDialog>
+
+@code {
+	/// <summary>
+	/// Dialog instance supplied by the MudBlazor dialog provider.
+	/// </summary>
+	[CascadingParameter]
+	public IMudDialogInstance Dialog { get; set; } = default!;
+
+	/// <summary>
+	/// Number of selected roles that are currently assigned.
+	/// </summary>
+	[Parameter]
+	public int AssignedCount { get; set; }
+
+	/// <summary>
+	/// Number of selected roles that are currently unassigned.
+	/// </summary>
+	[Parameter]
+	public int UnassignedCount { get; set; }
+
+	/// <summary>
+	/// Names of selected roles that are currently assigned.
+	/// </summary>
+	[Parameter]
+	public IReadOnlyList<string> AssignedRoleNames { get; set; } = [];
+
+	/// <summary>
+	/// Names of selected roles that are currently unassigned.
+	/// </summary>
+	[Parameter]
+	public IReadOnlyList<string> UnassignedRoleNames { get; set; } = [];
+
+	private bool applyAssign = true;
+	private bool applyUnassign = true;
+
+	private void Cancel() => Dialog.Cancel();
+
+	private void AcceptSelection() => Dialog.Close(DialogResult.Ok(new RoleActionSelectionDecision(applyAssign, applyUnassign)));
+
+	/// <summary>
+	/// Selection returned by the role action dialog.
+	/// </summary>
+	public sealed record RoleActionSelectionDecision(bool ApplyAssign, bool ApplyUnassign);
+}
