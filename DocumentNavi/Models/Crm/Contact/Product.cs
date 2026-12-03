@@ -1,7 +1,7 @@
 ﻿using Razor.Components.Common;
 using Razor.Components.GenericCarousel;
 
-namespace DocumentNavi.Models.Crm.Customer;
+namespace DocumentNavi.Models.Crm.Contact;
 
 /// <summary>
 /// Represents a product in the CRM system.

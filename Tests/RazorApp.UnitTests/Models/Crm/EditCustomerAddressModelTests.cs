@@ -1,11 +1,11 @@
-﻿using DocumentNavi.Models.Crm.Customer;
+﻿using DocumentNavi.Models.Crm.Contact;
 
 namespace RazorApp.UnitTests.Models.Crm;
 
 /// <summary>
-/// Unit tests for <see cref="EditCustomerAddressModel"/>.
+/// Unit tests for <see cref="EditContactAddressModel"/>.
 /// </summary>
-public sealed class EditCustomerAddressModelTests
+public sealed class EditContactAddressModelTests
 {
     /// <summary>
     /// Verifies that the default constructor initializes all properties to their expected defaults.
@@ -13,10 +13,10 @@ public sealed class EditCustomerAddressModelTests
     [Fact]
     public void Constructor_Default_InitializesPropertiesToDefaults()
     {
-        var model = new EditCustomerAddressModel();
+        var model = new EditContactAddressModel();
 
         Assert.Equal(Guid.Empty, model.Id);
-        Assert.Equal(Guid.Empty, model.CustomerId);
+        Assert.Equal(Guid.Empty, model.ContactId);
         Assert.Equal(Guid.Empty, model.AddressTypeId);
         Assert.Equal(string.Empty, model.Street);
         Assert.Equal(string.Empty, model.HouseNumber);

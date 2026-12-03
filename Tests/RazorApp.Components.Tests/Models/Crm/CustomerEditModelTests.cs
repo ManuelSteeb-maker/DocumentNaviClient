@@ -1,11 +1,11 @@
-﻿using DocumentNavi.Models.Crm.Customer;
+﻿using DocumentNavi.Models.Crm.Contact;
 
 namespace RazorApp.Components.Tests.Models.Crm;
 
 /// <summary>
-/// Unit tests for <see cref="CustomerEditModel"/>.
+/// Unit tests for <see cref="ContactEditModel"/>.
 /// </summary>
-public class CustomerEditModelTests
+public class ContactEditModelTests
 {
     /// <summary>
     /// Verifies ToString formatting with all properties set.
@@ -13,9 +13,9 @@ public class CustomerEditModelTests
     [Fact]
     public void ToString_AllPropertiesSet_ReturnsFormattedString()
     {
-        var model = new CustomerEditModel
+        var model = new ContactEditModel
         {
-            CustomerNumber = 42,
+            ContactNumber = 42,
             FamilyName = "Doe",
             GivenName = "John",
             Title = "Mr",
@@ -32,7 +32,7 @@ public class CustomerEditModelTests
     [Fact]
     public void ToString_AllNull_ReturnsFormattedStringWithEmptyParts()
     {
-        var model = new CustomerEditModel();
+        var model = new ContactEditModel();
 
         var result = model.ToString();
 
@@ -40,12 +40,12 @@ public class CustomerEditModelTests
     }
 
     /// <summary>
-    /// Verifies ToString with only a customer number set.
+    /// Verifies ToString with only a contact number set.
     /// </summary>
     [Fact]
-    public void ToString_OnlyCustomerNumber_ReturnsExpectedString()
+    public void ToString_OnlyContactNumber_ReturnsExpectedString()
     {
-        var model = new CustomerEditModel { CustomerNumber = 7 };
+        var model = new ContactEditModel { ContactNumber = 7 };
 
         var result = model.ToString();
 

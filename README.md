@@ -25,7 +25,7 @@
 
 ### For UI Designers (Styling & UX)
 1. **Component library**: Built on [MudBlazor](https://mudblazor.com/) – styling, themes, layout
-3. **DocumentNavi**: Admin dashboard with customer/product management
+3. **DocumentNavi**: Admin dashboard with contact/product management
 4. **Localization**: Multi-language support via LanguageService
 
 ### For Product Managers (Testing Features)
@@ -64,7 +64,7 @@ Diese Solution enthält zwei moderne Blazor Server Anwendungen:
 - Test- und Demonstrationsprojekt für UI-Komponenten
 - Modulare Component-Showcases
 - Admin-Dashboard mit Datenmanagement
-- Machine- und Customer-Verwaltung
+- Machine- und Contact-Verwaltung
 - Référence implementation für RazorClientComponents
 
 Beide Projekte folgen **Enterprise-Architektur-Patterns** mit sauberer Separation of Concerns.
@@ -240,13 +240,13 @@ This frontend is part of an integrated system that spans C:\DEVQPDC\POC:
 User Browser
     ¦
     +-? LilyMassage (Blazor Server)
-    ¦   • Customer-facing website
+    ¦   • Contact-facing website
     ¦   • Service booking
     ¦   • Gallery & info
     ¦
     +-? DocumentNavi (Blazor Server)
         • Admin dashboard
-        • Customer management
+        • Contact management
         • Product management
         • Order tracking
 
@@ -259,10 +259,10 @@ Both use:
     ¦  +- TokenAuthMessageHandler
     ¦
     +- CRM Backend (HTTP)
-       • GET /api/customers
-       • POST /api/customers
-       • PUT /api/customers/{id}
-       • DELETE /api/customers/{id}
+       • GET /api/contacts
+       • POST /api/contacts
+       • PUT /api/contacts/{id}
+       • DELETE /api/contacts/{id}
        • CQRS queries for complex reads
        • SignalR for real-time updates
 \\\
@@ -288,7 +288,7 @@ Both use:
            ¦ calls HTTP
 +----------?-----------------------+
 ¦   CRM Backend (REST API)         ¦
-¦   • /api/customers               ¦
+¦   • /api/contacts               ¦
 ¦   • /api/products                ¦
 ¦   • /api/orders                  ¦
 ¦   • /hubs/orders (SignalR)       ¦
@@ -302,47 +302,47 @@ Both use:
 +----------------------------------+
 \\\
 
-### Data Flow: Viewing Customer List
+### Data Flow: Viewing Contact List
 
 \\\
-1. User opens the DocumentNavi Customers page
-2. Blazor renders GenericGrid<Customer> component
+1. User opens the DocumentNavi Contacts page
+2. Blazor renders GenericGrid<Contact> component
 3. GenericGrid.OnInitializedAsync()
-   +- Calls: IGridDataProvider.GetAsync("customers", filter, page, etc.)
+   +- Calls: IGridDataProvider.GetAsync("contacts", filter, page, etc.)
 4. ServiceHttpClient (IGridDataProvider)
-   +- HTTP GET /api/customers?filter=&page=1&pageSize=50
+   +- HTTP GET /api/contacts?filter=&page=1&pageSize=50
    +- TokenAuthMessageHandler injects Bearer token
-5. CRM Backend CustomersController.GetWithFilter()
-   +- Calls: CustomerService.GetWithFilterAsync()
+5. CRM Backend ContactsController.GetWithFilter()
+   +- Calls: ContactService.GetWithFilterAsync()
    +- Uses: GenericService CRUD + filtering
-   +- Returns: PaginatedResult<ReadCustomerDto>
+   +- Returns: PaginatedResult<ReadContactDto>
 6. GenericGrid renders
-   +- Table with customer names, emails
+   +- Table with contact names, emails
    +- Sorting, filtering buttons
    +- Pagination controls
 \\\
 
-### Data Flow: Creating a Customer
+### Data Flow: Creating a Contact
 
 \\\
-1. User clicks \"New Customer\" button
+1. User clicks \"New Contact\" button
 2. Blazor renders GenericEdit modal
 3. User fills form, clicks \"Save\"
 4. GenericEdit.OnSubmitAsync()
    +- Validates local (required fields)
-   +- HTTP POST /api/customers
-   +- Body: CreateCustomerDto
+   +- HTTP POST /api/contacts
+   +- Body: CreateContactDto
    +- TokenAuthMessageHandler injects Bearer token
-5. CRM Backend CustomersController.Create()
-   +- CreateCustomerDto validated by FluentValidation
-   +- Mapped to Customer entity
+5. CRM Backend ContactsController.Create()
+   +- CreateContactDto validated by FluentValidation
+   +- Mapped to Contact entity
    +- Saved to database
-   +- Returns: 201 Created + ReadCustomerDto
+   +- Returns: 201 Created + ReadContactDto
 6. GenericEdit
    +- Closes modal
    +- Notifies GenericGrid to reload
 7. GenericGrid reloads
-   +- New customer appears in list
+   +- New contact appears in list
 \\\
 
 ### Authentication & Token Flow
@@ -375,7 +375,7 @@ Both use:
    +- GetCultureBundleQuery (CQRS)
    +- Returns: Dictionary<string, string>
 3. LanguageService caches result (configurable TTL)
-4. UI uses: LanguageService[\"Customer.Title\"] ? \"Customers\"
+4. UI uses: LanguageService[\"Contact.Title\"] ? \"Contacts\"
 5. User switches language
    +- LanguageService fetches new bundle
    +- UI updates (component refresh)

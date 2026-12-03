@@ -232,6 +232,9 @@ public partial class DocumentReview
     /// <summary>Read model for a typed related document record.</summary>
     public sealed class ReadDocumentRelatedRecordDto
     {
+        /// <summary>
+        /// Gets or sets the unique identifier.
+        /// </summary>
         public Guid Id { get; set; }
         public string IdempotencyKey { get; set; } = string.Empty;
         public Guid DocumentId { get; set; }

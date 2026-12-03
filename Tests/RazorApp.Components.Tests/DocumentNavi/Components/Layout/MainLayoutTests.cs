@@ -53,28 +53,28 @@ public class MainLayoutTests
 
         var itemType = resolver!.Method.GetParameters()[0].ParameterType;
 
-        var customerItem = Activator.CreateInstance(itemType);
+        var contactItem = Activator.CreateInstance(itemType);
         var aboutItem = Activator.CreateInstance(itemType);
         var fallbackItem = Activator.CreateInstance(itemType);
 
-        Assert.NotNull(customerItem);
+        Assert.NotNull(contactItem);
         Assert.NotNull(aboutItem);
         Assert.NotNull(fallbackItem);
 
-        SetTitle(itemType, customerItem!, "Nav.Customer");
+        SetTitle(itemType, contactItem!, "Nav.Contact");
         SetTitle(itemType, aboutItem!, "Nav.About");
         SetTitle(itemType, fallbackItem!, "Other.Title");
 
-        var customerIcon = resolver.DynamicInvoke(customerItem) as string;
+        var contactIcon = resolver.DynamicInvoke(contactItem) as string;
         var aboutIcon = resolver.DynamicInvoke(aboutItem) as string;
         var fallbackIcon = resolver.DynamicInvoke(fallbackItem) as string;
 
-        Assert.False(string.IsNullOrWhiteSpace(customerIcon));
+        Assert.False(string.IsNullOrWhiteSpace(contactIcon));
         Assert.False(string.IsNullOrWhiteSpace(aboutIcon));
         Assert.False(string.IsNullOrWhiteSpace(fallbackIcon));
 
-        Assert.NotEqual(customerIcon, aboutIcon);
-        Assert.NotEqual(customerIcon, fallbackIcon);
+        Assert.NotEqual(contactIcon, aboutIcon);
+        Assert.NotEqual(contactIcon, fallbackIcon);
         Assert.NotEqual(aboutIcon, fallbackIcon);
     }
 

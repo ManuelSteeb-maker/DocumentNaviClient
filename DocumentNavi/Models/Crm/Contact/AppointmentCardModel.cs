@@ -1,6 +1,6 @@
 ﻿using Razor.Components.GenericCalendar;
 
-namespace DocumentNavi.Models.Crm.Customer;
+namespace DocumentNavi.Models.Crm.Contact;
 
 /// <summary>
 /// Represents an appointment entry rendered as a card in the generic calendar.
@@ -38,10 +38,10 @@ public sealed class AppointmentCardModel
     public string Notes { get; set; } = string.Empty;
 
     /// <summary>
-    /// Gets or sets the identifier of the customer.
+    /// Gets or sets the identifier of the contact.
     /// </summary>
     [CalendarField(CalendarFieldRole.CustomerId)]
-    public int CustomerId { get; set; }
+    public int ContactId { get; set; }
 
     /// <summary>
     /// Gets or sets the identifier of the employee.

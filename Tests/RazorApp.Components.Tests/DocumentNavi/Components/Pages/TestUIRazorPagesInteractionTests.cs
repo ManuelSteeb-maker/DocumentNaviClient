@@ -53,7 +53,7 @@ public class DocumentNaviRazorPagesInteractionTests
         { "DocumentNavi/Components/Pages/About.razor", true },
         { "DocumentNavi/Components/Pages/Administration/Admin.razor", false },
         { "DocumentNavi/Components/Pages/Contact.razor", true },
-        { "DocumentNavi/Components/Pages/Crm/Customer.razor", true },
+        { "DocumentNavi/Components/Pages/Crm/Contact.razor", true },
         { "DocumentNavi/Components/Pages/Error.razor", false },
         { "DocumentNavi/Components/Pages/Faq.razor", true },
         { "DocumentNavi/Components/Pages/Home.razor", true },

@@ -292,7 +292,7 @@ public sealed class DocumentRowDetailTests
             { DocumentId = document.Id, IsAccepted = true, ApprovalStatus = DocumentApprovalStatus.Approved, Provider = "p", ModelId = "m" });
         provider.Setup(p => p.SendAsync<ReadDocumentPartyMatchesResultDto>($"api/DocumentParties/document/{document.Id}",
             HttpMethod.Get, null, null, It.IsAny<CancellationToken>())).ReturnsAsync(new ReadDocumentPartyMatchesResultDto
-            { DocumentId = document.Id, RowVersion = "row-v-eligible", Matches = [new ReadDocumentPartyMatchDto { CandidateId = Guid.NewGuid(), Status = DocumentPartyMatchStatus.Proposed, Role = DocumentPartyRole.Supplier, CustomerId = Guid.NewGuid(), CustomerDisplayName = "A", ExplanationCode = "x" }] });
+            { DocumentId = document.Id, RowVersion = "row-v-eligible", Matches = [new ReadDocumentPartyMatchDto { CandidateId = Guid.NewGuid(), Status = DocumentPartyMatchStatus.Proposed, Role = DocumentPartyRole.Supplier, ContactId = Guid.NewGuid(), ContactDisplayName = "A", ExplanationCode = "x" }] });
 
         await using var context = await Context(provider);
         var row = context.Render<DocumentRowDetail>(p => p.Add(c => c.Document, document));

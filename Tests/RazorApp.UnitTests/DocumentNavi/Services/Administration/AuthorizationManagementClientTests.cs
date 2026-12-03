@@ -203,7 +203,7 @@ public sealed class AuthorizationManagementClientTests
         var provider = new Mock<ICqrsDataProvider>(MockBehavior.Strict);
         provider
             .Setup(p => p.SendAsync<object>(
-                "api/KeycloakAuthorizationManagement/permissions/Customer%20Read/roles/admin%2Fmanager",
+                "api/KeycloakAuthorizationManagement/permissions/Contact%20Read/roles/admin%2Fmanager",
                 HttpMethod.Post,
                 null,
                 null,
@@ -212,7 +212,7 @@ public sealed class AuthorizationManagementClientTests
 
         var sut = new AuthorizationManagementClient(provider.Object);
 
-        await sut.AssignRoleToPermissionAsync("Customer Read", "admin/manager");
+        await sut.AssignRoleToPermissionAsync("Contact Read", "admin/manager");
 
         provider.VerifyAll();
     }
@@ -226,7 +226,7 @@ public sealed class AuthorizationManagementClientTests
         var provider = new Mock<ICqrsDataProvider>(MockBehavior.Strict);
         provider
             .Setup(p => p.SendAsync<object>(
-                "api/KeycloakAuthorizationManagement/permissions/Customer%20Read/roles/admin%2Fmanager",
+                "api/KeycloakAuthorizationManagement/permissions/Contact%20Read/roles/admin%2Fmanager",
                 HttpMethod.Delete,
                 null,
                 null,
@@ -235,7 +235,7 @@ public sealed class AuthorizationManagementClientTests
 
         var sut = new AuthorizationManagementClient(provider.Object);
 
-        await sut.UnassignRoleFromPermissionAsync("Customer Read", "admin/manager");
+        await sut.UnassignRoleFromPermissionAsync("Contact Read", "admin/manager");
 
         provider.VerifyAll();
     }

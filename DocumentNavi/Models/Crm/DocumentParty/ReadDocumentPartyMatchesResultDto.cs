@@ -21,6 +21,6 @@ public sealed class ReadDocumentPartyMatchesResultDto
     /// <summary>Party match candidates.</summary>
     public List<ReadDocumentPartyMatchDto> Matches { get; set; } = [];
 
-    /// <summary>Unmatched party proposals that can be accepted as new customers.</summary>
-    public List<ReadDocumentPartyNewCustomerProposalDto> NewCustomerProposals { get; set; } = [];
+    /// <summary>Unmatched party proposals that can be accepted as new contacts.</summary>
+    public List<ReadDocumentPartyNewContactProposalDto> NewContactProposals { get; set; } = [];
 }

@@ -135,7 +135,7 @@ public sealed class DocumentWorkflowOptionalRazorTests
             .ReturnsAsync(new ReadDocumentExtractionDto { DocumentId = ineligible, IsAccepted = true, ApprovalStatus = DocumentApprovalStatus.Approved, Provider = "p", ModelId = "m" });
 
         cqrs.Setup(p => p.SendAsync<ReadDocumentPartyMatchesResultDto>($"api/DocumentParties/document/{eligibleByParty}", HttpMethod.Get, null, null, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new ReadDocumentPartyMatchesResultDto { DocumentId = eligibleByParty, RowVersion = "row-v-party", Matches = [new ReadDocumentPartyMatchDto { CandidateId = Guid.NewGuid(), Status = DocumentPartyMatchStatus.Proposed, Role = DocumentPartyRole.Supplier, CustomerId = Guid.NewGuid(), CustomerDisplayName = "A", ExplanationCode = "x" }] });
+            .ReturnsAsync(new ReadDocumentPartyMatchesResultDto { DocumentId = eligibleByParty, RowVersion = "row-v-party", Matches = [new ReadDocumentPartyMatchDto { CandidateId = Guid.NewGuid(), Status = DocumentPartyMatchStatus.Proposed, Role = DocumentPartyRole.Supplier, ContactId = Guid.NewGuid(), ContactDisplayName = "A", ExplanationCode = "x" }] });
         cqrs.Setup(p => p.SendAsync<ReadDocumentPartyMatchesResultDto>($"api/DocumentParties/document/{eligibleByInvoice}", HttpMethod.Get, null, null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ReadDocumentPartyMatchesResultDto { DocumentId = eligibleByInvoice, RowVersion = "row-v-invoice", Matches = [] });
         cqrs.Setup(p => p.SendAsync<ReadDocumentPartyMatchesResultDto>($"api/DocumentParties/document/{ineligible}", HttpMethod.Get, null, null, It.IsAny<CancellationToken>()))
@@ -201,7 +201,7 @@ public sealed class DocumentWorkflowOptionalRazorTests
         {
             DocumentId = documentId,
             RowVersion = "row-v-no-match",
-            Matches = [new ReadDocumentPartyMatchDto { CandidateId = candidateId, Role = DocumentPartyRole.Supplier, Status = DocumentPartyMatchStatus.Proposed, CustomerId = Guid.NewGuid(), CustomerDisplayName = "Supplier GmbH", ExplanationCode = "party.name_match" }]
+            Matches = [new ReadDocumentPartyMatchDto { CandidateId = candidateId, Role = DocumentPartyRole.Supplier, Status = DocumentPartyMatchStatus.Proposed, ContactId = Guid.NewGuid(), ContactDisplayName = "Supplier GmbH", ExplanationCode = "party.name_match" }]
         };
         typeof(DocumentWorkflowOptionalPage).GetField("partyMatches", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(page.Instance, partyResult);
 
@@ -218,9 +218,9 @@ public sealed class DocumentWorkflowOptionalRazorTests
         Assert.Equal(context.Services.GetRequiredService<LanguageService>().T("Documents.OptionalWorkflow.Parties.NoMatch"), decision.Comment);
     }
 
-    /// <summary>Verifies creating a customer from a proposal posts the expected request payload and refreshes party data.</summary>
+    /// <summary>Verifies creating a contact from a proposal posts the expected request payload and refreshes party data.</summary>
     [Fact]
-    public async Task Party_CreateNewCustomer_PostsRequestAndRefreshes()
+    public async Task Party_CreateNewContact_PostsRequestAndRefreshes()
     {
         var documentId = Guid.NewGuid();
         var candidateId = Guid.NewGuid();
@@ -228,7 +228,7 @@ public sealed class DocumentWorkflowOptionalRazorTests
 
         var cqrs = new Mock<ICqrsDataProvider>();
         cqrs.Setup(p => p.SendAsync<object>(
-                $"api/DocumentParties/document/{documentId}/new-customer",
+                $"api/DocumentParties/document/{documentId}/new-contact",
                 HttpMethod.Post,
                 It.IsAny<object?>(),
                 null,
@@ -247,7 +247,7 @@ public sealed class DocumentWorkflowOptionalRazorTests
                 DocumentId = documentId,
                 RowVersion = "row-v-refresh",
                 Matches = [],
-                NewCustomerProposals = []
+                NewContactProposals = []
             });
 
         await using var context = await DocumentsRazorTests.CreateContext("admin", services => services.AddSingleton(cqrs.Object));
@@ -263,12 +263,12 @@ public sealed class DocumentWorkflowOptionalRazorTests
         };
         typeof(DocumentWorkflowOptionalPage).GetField("acceptedExtraction", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(page.Instance, accepted);
 
-        var proposal = new ReadDocumentPartyNewCustomerProposalDto
+        var proposal = new ReadDocumentPartyNewContactProposalDto
         {
             CandidateId = candidateId,
             Role = DocumentPartyRole.Supplier,
             Status = DocumentPartyMatchStatus.Proposed,
-            ExplanationCode = "party.new_customer",
+            ExplanationCode = "party.new_contact",
             Title = "Ms",
             FamilyName = "Doe",
             GivenName = "Jane",
@@ -282,19 +282,19 @@ public sealed class DocumentWorkflowOptionalRazorTests
             DocumentId = documentId,
             RowVersion = "row-v-submit",
             Matches = [],
-            NewCustomerProposals = [proposal]
+            NewContactProposals = [proposal]
         };
         typeof(DocumentWorkflowOptionalPage).GetField("partyMatches", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(page.Instance, partyResult);
 
-        var submit = typeof(DocumentWorkflowOptionalPage).GetMethod("SubmitNewCustomerProposalAsync", BindingFlags.Instance | BindingFlags.NonPublic);
+        var submit = typeof(DocumentWorkflowOptionalPage).GetMethod("SubmitNewContactProposalAsync", BindingFlags.Instance | BindingFlags.NonPublic);
         Assert.NotNull(submit);
 
         await page.InvokeAsync(() => (Task)submit!.Invoke(page.Instance, [proposal])!);
 
-        cqrs.Verify(p => p.SendAsync<object>($"api/DocumentParties/document/{documentId}/new-customer", HttpMethod.Post, It.IsAny<object?>(), null, It.IsAny<CancellationToken>()), Times.Once);
+        cqrs.Verify(p => p.SendAsync<object>($"api/DocumentParties/document/{documentId}/new-contact", HttpMethod.Post, It.IsAny<object?>(), null, It.IsAny<CancellationToken>()), Times.Once);
         cqrs.Verify(p => p.SendAsync<ReadDocumentPartyMatchesResultDto>($"api/DocumentParties/document/{documentId}", HttpMethod.Get, null, null, It.IsAny<CancellationToken>()), Times.Once);
         Assert.NotNull(sentBody);
-        var request = Assert.IsType<CreateDocumentPartyCustomerDto>(sentBody);
+        var request = Assert.IsType<CreateDocumentPartyContactDto>(sentBody);
         Assert.Equal(candidateId, request.CandidateId);
         Assert.Equal("row-v-submit", request.RowVersion);
         Assert.Equal("Doe", request.FamilyName);
@@ -302,13 +302,13 @@ public sealed class DocumentWorkflowOptionalRazorTests
         Assert.Equal("Doe GmbH", request.CompanyName);
     }
 
-    /// <summary>Verifies a 409 create-customer conflict shows concurrency feedback and reloads proposals.</summary>
+    /// <summary>Verifies a 409 create-contact conflict shows concurrency feedback and reloads proposals.</summary>
     [Fact]
-    public async Task Party_CreateNewCustomer_OnConflict_ShowsConcurrencyAndReloads()
+    public async Task Party_CreateNewContact_OnConflict_ShowsConcurrencyAndReloads()
     {
         var documentId = Guid.NewGuid();
         var candidateId = Guid.NewGuid();
-        var endpoint = $"api/DocumentParties/document/{documentId}/new-customer";
+        var endpoint = $"api/DocumentParties/document/{documentId}/new-contact";
 
         var cqrs = new Mock<ICqrsDataProvider>();
         await using var context = await DocumentsRazorTests.CreateContext("admin", services => services.AddSingleton(cqrs.Object));
@@ -323,16 +323,16 @@ public sealed class DocumentWorkflowOptionalRazorTests
             });
 
         cqrs.Setup(p => p.SendAsync<ReadDocumentPartyMatchesResultDto>($"api/DocumentParties/document/{documentId}", HttpMethod.Get, null, null, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new ReadDocumentPartyMatchesResultDto { DocumentId = documentId, RowVersion = "row-v-after-409", Matches = [], NewCustomerProposals = [] });
+            .ReturnsAsync(new ReadDocumentPartyMatchesResultDto { DocumentId = documentId, RowVersion = "row-v-after-409", Matches = [], NewContactProposals = [] });
 
         var page = context.Render<DocumentWorkflowOptionalPage>(p => p.Add(c => c.DocumentId, documentId));
         var accepted = new ReadDocumentExtractionDto { DocumentId = documentId, IsAccepted = true, ApprovalStatus = DocumentApprovalStatus.Approved, Provider = "p", ModelId = "m" };
         typeof(DocumentWorkflowOptionalPage).GetField("acceptedExtraction", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(page.Instance, accepted);
-        var proposal = new ReadDocumentPartyNewCustomerProposalDto { CandidateId = candidateId, Role = DocumentPartyRole.Supplier, Status = DocumentPartyMatchStatus.Proposed, Title = "T", FamilyName = "F", GivenName = "G" };
+        var proposal = new ReadDocumentPartyNewContactProposalDto { CandidateId = candidateId, Role = DocumentPartyRole.Supplier, Status = DocumentPartyMatchStatus.Proposed, Title = "T", FamilyName = "F", GivenName = "G" };
         typeof(DocumentWorkflowOptionalPage).GetField("partyMatches", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(page.Instance,
-            new ReadDocumentPartyMatchesResultDto { DocumentId = documentId, RowVersion = "row-v-conflict", Matches = [], NewCustomerProposals = [proposal] });
+            new ReadDocumentPartyMatchesResultDto { DocumentId = documentId, RowVersion = "row-v-conflict", Matches = [], NewContactProposals = [proposal] });
 
-        var submit = typeof(DocumentWorkflowOptionalPage).GetMethod("SubmitNewCustomerProposalAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var submit = typeof(DocumentWorkflowOptionalPage).GetMethod("SubmitNewContactProposalAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
         await page.InvokeAsync(() => (Task)submit.Invoke(page.Instance, [proposal])!);
 
         cqrs.Verify(p => p.SendAsync<ReadDocumentPartyMatchesResultDto>($"api/DocumentParties/document/{documentId}", HttpMethod.Get, null, null, It.IsAny<CancellationToken>()), Times.Once);
@@ -341,18 +341,18 @@ public sealed class DocumentWorkflowOptionalRazorTests
         page.WaitForAssertion(() => Assert.Contains(expectedMessage, page.Markup));
     }
 
-    /// <summary>Verifies a 404 create-customer response shows proposal-unavailable feedback and reloads proposals.</summary>
+    /// <summary>Verifies a 404 create-contact response shows proposal-unavailable feedback and reloads proposals.</summary>
     [Fact]
-    public async Task Party_CreateNewCustomer_OnNotFound_ShowsUnavailableAndReloads()
+    public async Task Party_CreateNewContact_OnNotFound_ShowsUnavailableAndReloads()
     {
         var documentId = Guid.NewGuid();
         var candidateId = Guid.NewGuid();
-        var endpoint = $"api/DocumentParties/document/{documentId}/new-customer";
+        var endpoint = $"api/DocumentParties/document/{documentId}/new-contact";
 
         var cqrs = new Mock<ICqrsDataProvider>();
         await using var context = await DocumentsRazorTests.CreateContext("admin", services => services.AddSingleton(cqrs.Object));
         var notifier = context.Services.GetRequiredService<IApiExceptionNotifier>();
-        var error = new ApiErrorResponse(null!, null!, 404, null!, "Documents.OptionalWorkflow.Parties.NewCustomer.ProposalNotAvailable", [], null!);
+        var error = new ApiErrorResponse(null!, null!, 404, null!, "Documents.OptionalWorkflow.Parties.NewContact.ProposalNotAvailable", [], null!);
 
         cqrs.Setup(p => p.SendAsync<object>(endpoint, HttpMethod.Post, It.IsAny<object?>(), null, It.IsAny<CancellationToken>()))
             .Returns(async () =>
@@ -362,20 +362,20 @@ public sealed class DocumentWorkflowOptionalRazorTests
             });
 
         cqrs.Setup(p => p.SendAsync<ReadDocumentPartyMatchesResultDto>($"api/DocumentParties/document/{documentId}", HttpMethod.Get, null, null, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new ReadDocumentPartyMatchesResultDto { DocumentId = documentId, RowVersion = "row-v-after-404", Matches = [], NewCustomerProposals = [] });
+            .ReturnsAsync(new ReadDocumentPartyMatchesResultDto { DocumentId = documentId, RowVersion = "row-v-after-404", Matches = [], NewContactProposals = [] });
 
         var page = context.Render<DocumentWorkflowOptionalPage>(p => p.Add(c => c.DocumentId, documentId));
         var accepted = new ReadDocumentExtractionDto { DocumentId = documentId, IsAccepted = true, ApprovalStatus = DocumentApprovalStatus.Approved, Provider = "p", ModelId = "m" };
         typeof(DocumentWorkflowOptionalPage).GetField("acceptedExtraction", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(page.Instance, accepted);
-        var proposal = new ReadDocumentPartyNewCustomerProposalDto { CandidateId = candidateId, Role = DocumentPartyRole.Supplier, Status = DocumentPartyMatchStatus.Proposed, Title = "T", FamilyName = "F", GivenName = "G" };
+        var proposal = new ReadDocumentPartyNewContactProposalDto { CandidateId = candidateId, Role = DocumentPartyRole.Supplier, Status = DocumentPartyMatchStatus.Proposed, Title = "T", FamilyName = "F", GivenName = "G" };
         typeof(DocumentWorkflowOptionalPage).GetField("partyMatches", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(page.Instance,
-            new ReadDocumentPartyMatchesResultDto { DocumentId = documentId, RowVersion = "row-v-not-found", Matches = [], NewCustomerProposals = [proposal] });
+            new ReadDocumentPartyMatchesResultDto { DocumentId = documentId, RowVersion = "row-v-not-found", Matches = [], NewContactProposals = [proposal] });
 
-        var submit = typeof(DocumentWorkflowOptionalPage).GetMethod("SubmitNewCustomerProposalAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var submit = typeof(DocumentWorkflowOptionalPage).GetMethod("SubmitNewContactProposalAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
         await page.InvokeAsync(() => (Task)submit.Invoke(page.Instance, [proposal])!);
 
         cqrs.Verify(p => p.SendAsync<ReadDocumentPartyMatchesResultDto>($"api/DocumentParties/document/{documentId}", HttpMethod.Get, null, null, It.IsAny<CancellationToken>()), Times.Once);
-        page.WaitForAssertion(() => Assert.Contains(context.Services.GetRequiredService<LanguageService>().T("Documents.OptionalWorkflow.Parties.NewCustomer.ProposalNotAvailable"), page.Markup));
+        page.WaitForAssertion(() => Assert.Contains(context.Services.GetRequiredService<LanguageService>().T("Documents.OptionalWorkflow.Parties.NewContact.ProposalNotAvailable"), page.Markup));
     }
 
     private static string Translate(BunitContext context, string key) =>

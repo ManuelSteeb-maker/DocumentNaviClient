@@ -9,20 +9,24 @@
 @implements IDisposable
 
 <AppBootstrap TenantId="DocumentNavi"> @* todo: check tenant handling *@
-	<div class="lily-layout">
+	<div class="lily-layout @(isDarkTheme ? "lily-dark" : "lily-light")">
 		<header class="lily-header">
 			<div class="lily-header-inner">
 				<a href="/" class="lily-logo">
-					<span class="lily-logo-icon">🌸</span>
-					<span class="lily-logo-text">Test UI</span>
+					<span class="lily-logo-icon" aria-hidden="true"><MudIcon Icon="@Icons.Material.Filled.Description" /></span>
+					<span class="lily-logo-text">DocumentNavi</span>
 				</a>
 
-				<nav class="lily-nav" aria-label="Primary">
+				<nav class="lily-nav" aria-label="@Lang.T("Layout.Navigation.Primary")">
 					<ResponsiveAutoMenuNav LinkClass="lily-nav-link" TextResolver="@ResolveMenuText" IconResolver="@IconResolver" />
 					<div class="lily-lang-switch">
-						<button class="lily-lang-btn @(Lang.CurrentLanguage == "de-DE" ? "active" : "")" @onclick='() => ChangeLanguage("de-DE")'>DE</button>
-						<button class="lily-lang-btn @(Lang.CurrentLanguage == "zh-CN" ? "active" : "")" @onclick='() => ChangeLanguage("zh-CN")'>中文</button>
+						<button type="button" class="lily-lang-btn @(Lang.CurrentLanguage == "de-DE" ? "active" : "")" @onclick='() => ChangeLanguage("de-DE")'>DE</button>
+						<button type="button" class="lily-lang-btn @(Lang.CurrentLanguage == "zh-CN" ? "active" : "")" @onclick='() => ChangeLanguage("zh-CN")'>中文</button>
 					</div>
+					<button type="button" class="lily-theme-btn" disabled="@(!themeLoaded)" @onclick="ToggleThemeAsync"
+							aria-label="@Lang.T(isDarkTheme ? "Layout.Theme.SwitchToLight" : "Layout.Theme.SwitchToDark")">
+						<MudIcon Icon="@(isDarkTheme ? Icons.Material.Filled.LightMode : Icons.Material.Filled.DarkMode)" />
+					</button>
 				</nav>
 			</div>
 		</header>
@@ -37,6 +41,28 @@
 	private readonly CancellationTokenSource lifetime = new();
 	private bool disposed;
 	private int refreshVersion;
+	private bool isDarkTheme;
+	private bool themeLoaded;
+
+	/// <inheritdoc />
+	protected override async Task OnAfterRenderAsync(bool firstRender)
+	{
+		if (firstRender)
+		{
+			var savedTheme = await JS.InvokeAsync<string?>("localStorage.getItem", "documentNavi.theme");
+			if (disposed) return;
+			isDarkTheme = savedTheme == "dark";
+			themeLoaded = true;
+			StateHasChanged();
+		}
+	}
+
+	private async Task ToggleThemeAsync()
+	{
+		var nextIsDark = !isDarkTheme;
+		await JS.InvokeVoidAsync("localStorage.setItem", "documentNavi.theme", nextIsDark ? "dark" : "light");
+		isDarkTheme = nextIsDark;
+	}
 
 	/// <inheritdoc />
 	protected override async Task OnInitializedAsync()
@@ -103,7 +129,7 @@
 
 	private Func<AutoMenuItem, string> IconResolver = (item) => (item.Title, StringComparison.CurrentCultureIgnoreCase) switch
 	{
-		("Nav.Customer", StringComparison.CurrentCultureIgnoreCase) => Icons.Custom.Brands.Apple,
+		("Nav.Contact", StringComparison.CurrentCultureIgnoreCase) => Icons.Custom.Brands.Apple,
 		("Nav.About", StringComparison.CurrentCultureIgnoreCase) => Icons.Material.Filled.AccessAlarm,
 		_ => Icons.Custom.Uncategorized.WaterMelon
 	};

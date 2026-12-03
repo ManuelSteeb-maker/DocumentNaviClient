@@ -21,8 +21,8 @@ public sealed class DocumentPartyDeserializationTests
                 {
                   "candidateId": "fb13d159-5570-4bd1-b6ec-a19a7f595750",
                   "role": "Issuer",
-                  "customerId": "7f3b0172-f8f0-4dc0-89d8-f816f7a568a3",
-                  "customerDisplayName": "Bocholt",
+                  "contactId": "7f3b0172-f8f0-4dc0-89d8-f816f7a568a3",
+                  "contactDisplayName": "Bocholt",
                   "status": "Proposed",
                   "explanationCode": "MATCH_BY_TAXID",
                   "hasDuplicateEvidence": false,
@@ -38,12 +38,12 @@ public sealed class DocumentPartyDeserializationTests
                   ]
                 }
               ],
-              "newCustomerProposals": [
+              "newContactProposals": [
                 {
                   "candidateId": "f95e93ee-7ac1-4c43-aaad-e3c1df2d7a01",
                   "role": "Supplier",
                   "status": "Proposed",
-                  "explanationCode": "NO_EXISTING_CUSTOMER",
+                  "explanationCode": "NO_EXISTING_CONTACT",
                   "title": "Mr",
                   "familyName": "Steeb",
                   "givenName": "Manuel",
@@ -75,7 +75,7 @@ public sealed class DocumentPartyDeserializationTests
         Assert.Equal(DocumentPartyIdentifierKind.TaxId, evidence.IdentifierKind);
         Assert.Equal("Parties[0].TaxId", evidence.FieldPath);
         Assert.Equal("DE123", evidence.NormalizedValue);
-        var proposal = Assert.Single(result.NewCustomerProposals);
+        var proposal = Assert.Single(result.NewContactProposals);
         Assert.Equal("Steeb", proposal.FamilyName);
         Assert.Equal(DocumentPartyRole.Supplier, proposal.Role);
         Assert.Equal(DocumentPartyIdentifierKind.Name, Assert.Single(proposal.Evidence).IdentifierKind);
@@ -96,16 +96,16 @@ public sealed class DocumentPartyDeserializationTests
                 {
                   "candidateId": "fb13d159-5570-4bd1-b6ec-a19a7f595750",
                   "role": 2,
-                  "customerId": "7f3b0172-f8f0-4dc0-89d8-f816f7a568a3",
-                  "customerDisplayName": "Bocholt",
+                  "contactId": "7f3b0172-f8f0-4dc0-89d8-f816f7a568a3",
+                  "contactDisplayName": "Bocholt",
                   "status": 0,
                   "explanationCode": "documents.party_match.duplicate_evidence",
                   "hasDuplicateEvidence": true,
                   "hasConflictingIdentifiers": false,
                   "evidence": [
-                    { "fieldId": "4e29acb9-b613-4cb4-a2f3-c7f7fd8d8adf", "fieldPath": "CustomerName", "identifierKind": 1, "rawValue": "Steeb", "normalizedValue": "STEEB" },
-                    { "fieldId": "5e29acb9-b613-4cb4-a2f3-c7f7fd8d8adf", "fieldPath": "CustomerIban", "identifierKind": 2, "rawValue": "DE44...", "normalizedValue": "DE4450" },
-                    { "fieldId": "6e29acb9-b613-4cb4-a2f3-c7f7fd8d8adf", "fieldPath": "CustomerVatId", "identifierKind": 3, "rawValue": "DE999", "normalizedValue": "DE999" }
+                    { "fieldId": "4e29acb9-b613-4cb4-a2f3-c7f7fd8d8adf", "fieldPath": "ContactName", "identifierKind": 1, "rawValue": "Steeb", "normalizedValue": "STEEB" },
+                    { "fieldId": "5e29acb9-b613-4cb4-a2f3-c7f7fd8d8adf", "fieldPath": "ContactIban", "identifierKind": 2, "rawValue": "DE44...", "normalizedValue": "DE4450" },
+                    { "fieldId": "6e29acb9-b613-4cb4-a2f3-c7f7fd8d8adf", "fieldPath": "ContactVatId", "identifierKind": 3, "rawValue": "DE999", "normalizedValue": "DE999" }
                   ]
                 }
               ]
@@ -137,15 +137,15 @@ public sealed class DocumentPartyDeserializationTests
         Assert.Contains("\"rowVersion\":\"0b3f00f3-6ecf-46a2-bef2-64d38f490f8f\"", json);
     }
 
-    /// <summary>New customer acceptance payload serializes the backend-compatible request body.</summary>
+    /// <summary>New contact acceptance payload serializes the backend-compatible request body.</summary>
     [Fact]
-    public void CreatePartyCustomerRequest_SerializesExpectedProperties()
+    public void CreatePartyContactRequest_SerializesExpectedProperties()
     {
-        var request = new CreateDocumentPartyCustomerDto
+        var request = new CreateDocumentPartyContactDto
         {
             CandidateId = Guid.Parse("fb13d159-5570-4bd1-b6ec-a19a7f595750"),
             RowVersion = "row-v1",
-            CustomerNumber = 101,
+            ContactNumber = 101,
             Title = "Ms",
             FamilyName = "Doe",
             GivenName = "Jane",
@@ -161,7 +161,7 @@ public sealed class DocumentPartyDeserializationTests
 
         Assert.Contains("\"candidateId\":\"fb13d159-5570-4bd1-b6ec-a19a7f595750\"", json);
         Assert.Contains("\"rowVersion\":\"row-v1\"", json);
-        Assert.Contains("\"customerNumber\":101", json);
+        Assert.Contains("\"contactNumber\":101", json);
         Assert.Contains("\"paymodeId\":\"paymode-1\"", json);
         Assert.Contains("\"limitId\":\"limit-1\"", json);
     }
