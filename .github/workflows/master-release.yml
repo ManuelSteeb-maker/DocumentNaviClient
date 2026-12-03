@@ -84,7 +84,7 @@ jobs:
       - name: Restore solution for dependency summary
         if: always()
         continue-on-error: true
-        run: dotnet restore RazorApp.slnx
+        run: dotnet restore DocumentNaviClient.slnx
 
       - name: Summarize available GitHub Actions and NuGet updates
         if: always()
@@ -135,7 +135,7 @@ jobs:
           $summary.Add("")
 
           try {
-            $outdatedRaw = dotnet list RazorApp.slnx package --outdated --format json | Out-String
+            $outdatedRaw = dotnet list DocumentNaviClient.slnx package --outdated --format json | Out-String
             $outdatedExitCode = $LASTEXITCODE
 
             if ($outdatedExitCode -ne 0 -and $outdatedExitCode -ne 1) {
@@ -211,7 +211,7 @@ jobs:
           <head>
             <meta charset="utf-8" />
             <meta name="viewport" content="width=device-width, initial-scale=1" />
-            <title>CRM Frontend Pipeline Reports</title>
+            <title>DocumentNaviClient Pipeline Reports</title>
             <style>
               body { font-family: system-ui, sans-serif; margin: 2rem; line-height: 1.5; }
               pre { background: #f6f8fa; padding: 1rem; overflow: auto; }
@@ -219,7 +219,7 @@ jobs:
             </style>
           </head>
           <body>
-            <h1>CRM Frontend Pipeline Reports</h1>
+            <h1>DocumentNaviClient Pipeline Reports</h1>
             <p>Generated from the master release pipeline.</p>
             <h2>Repository README</h2>
             <pre>$readme</pre>
@@ -375,17 +375,17 @@ jobs:
           "RELEASE_TAG_ALREADY_EXISTS=false" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Restore solution
-        run: dotnet restore RazorApp.slnx
+        run: dotnet restore DocumentNaviClient.slnx
 
       - name: Build solution
-        run: dotnet build RazorApp.slnx --configuration Release --no-restore /p:Version=${{ env.RELEASE_VERSION }} /p:PackageVersion=${{ env.RELEASE_VERSION }} /p:ContinuousIntegrationBuild=true
+        run: dotnet build DocumentNaviClient.slnx --configuration Release --no-restore /p:Version=${{ env.RELEASE_VERSION }} /p:PackageVersion=${{ env.RELEASE_VERSION }} /p:ContinuousIntegrationBuild=true
 
-      - name: Publish LilyMassage
+      - name: Publish DocumentNavi
         run: |
-          dotnet publish LilyMassage/LilyMassage.csproj \
+          dotnet publish DocumentNavi/DocumentNavi.csproj \
             --configuration Release \
             --no-build \
-            -o LilyMassage/publish /p:UseAppHost=false \
+            -o DocumentNavi/publish /p:UseAppHost=false \
             /p:Version=${{ env.RELEASE_VERSION }} /p:PackageVersion=${{ env.RELEASE_VERSION }} /p:ContinuousIntegrationBuild=true
 
       - name: Normalize owner to lowercase
@@ -396,10 +396,10 @@ jobs:
         env:
           REGISTRY: ghcr.io
         run: |
-          docker build \
-            -t $REGISTRY/$OWNER_LC/lily-massage:latest \
-            -t $REGISTRY/$OWNER_LC/lily-massage:${RELEASE_VERSION} \
-            -f LilyMassage/Dockerfile LilyMassage/publish
+          docker build --target published \
+            -t $REGISTRY/$OWNER_LC/documentnaviclient:latest \
+            -t $REGISTRY/$OWNER_LC/documentnaviclient:${RELEASE_VERSION} \
+            -f DocumentNavi/Dockerfile DocumentNavi/publish
 
       - name: Login to GHCR
         uses: docker/login-action@v3
@@ -412,8 +412,8 @@ jobs:
         env:
           REGISTRY: ghcr.io
         run: |
-          docker push $REGISTRY/$OWNER_LC/lily-massage:latest
-          docker push $REGISTRY/$OWNER_LC/lily-massage:${RELEASE_VERSION}
+          docker push $REGISTRY/$OWNER_LC/documentnaviclient:latest
+          docker push $REGISTRY/$OWNER_LC/documentnaviclient:${RELEASE_VERSION}
 
       - name: Create release tag
         if: env.RELEASE_TAG_ALREADY_EXISTS != 'true'

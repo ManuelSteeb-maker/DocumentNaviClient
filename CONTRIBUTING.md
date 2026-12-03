@@ -33,15 +33,15 @@ Bei Verstößen gegen unseren Code of Conduct wird das Verhalten eingestellt ode
 ## 🚀 Wie kann ich beitragen?
 
 ### 1. Bug Reports
-- Ein Bug gefunden? → [GitHub Issues](https://github.com/ManuelSteeb-maker/RazorApp/issues/new?template=bug_report.md)
+- Ein Bug gefunden? → [GitHub Issues](https://github.com/ManuelSteeb-maker/DocumentNaviClient/issues)
 - Bitte detaillierte Reproduktionsschritte angeben
 
 ### 2. Feature Requests
-- Neue Idee? → [GitHub Issues](https://github.com/ManuelSteeb-maker/RazorApp/issues/new?template=feature_request.md)
+- Neue Idee? → [GitHub Issues](https://github.com/ManuelSteeb-maker/DocumentNaviClient/issues)
 - Erklären Sie den Use-Case und Nutzen
 
 ### 3. Code Contributions
-- Code verbessern? → [Pull Requests](https://github.com/ManuelSteeb-maker/RazorApp/pulls)
+- Code verbessern? → [Pull Requests](https://github.com/ManuelSteeb-maker/DocumentNaviClient/pulls)
 - Siehe [Pull Request Prozess](#pull-request-prozess)
 
 ### 4. Dokumentation
@@ -68,8 +68,8 @@ git --version
 
 ### Repository klonen
 ```bash
-git clone https://github.com/ManuelSteeb-maker/RazorApp.git
-cd RazorApp
+git clone https://github.com/ManuelSteeb-maker/DocumentNaviClient.git
+cd DocumentNaviClient
 ```
 
 ### Branch erstellen
@@ -87,7 +87,7 @@ dotnet restore
 
 ### Projekt starten
 ```bash
-cd LilyMassage
+cd DocumentNavi
 dotnet run
 ```
 
@@ -332,7 +332,7 @@ Wie wurde die Änderung getestet?
 ## 🐛 Reporting Bugs
 
 ### Issue Template verwenden
-Nutzen Sie das [Bug Report Template](https://github.com/ManuelSteeb-maker/RazorApp/issues/new?template=bug_report.md)
+Create an issue in [DocumentNaviClient](https://github.com/ManuelSteeb-maker/DocumentNaviClient/issues).
 
 ### Mindestanforderungen
 - **Title**: Kurze Zusammenfassung
@@ -352,7 +352,7 @@ Beim Login mit falschen Credentials bleibt die Seite hängen.
 - OS: Windows 11
 - .NET: 10.0
 - Browser: Chrome 120
-- LilyMassage v1.0.0
+- DocumentNaviClient version
 
 ## Steps to Reproduce
 1. Zur Login-Seite navigieren
@@ -375,7 +375,7 @@ System.InvalidOperationException: Request timeout
 ## 💡 Feature Requests
 
 ### Feature Request Template verwenden
-Nutzen Sie das [Feature Request Template](https://github.com/ManuelSteeb-maker/RazorApp/issues/new?template=feature_request.md)
+Create a feature request in [DocumentNaviClient](https://github.com/ManuelSteeb-maker/DocumentNaviClient/issues).
 
 ### Mindestanforderungen
 - **Title**: Was ist die Feature?
@@ -466,7 +466,7 @@ Mindestens **80% Code Coverage** für:
 
 Fragen zum Contributing?
 - Discord: [Invite Link](https://discord.gg/example)
-- Discussions: [GitHub Discussions](https://github.com/ManuelSteeb-maker/RazorApp/discussions)
+- Discussions: [GitHub Discussions](https://github.com/ManuelSteeb-maker/DocumentNaviClient/discussions)
 - Email: contact@example.com
 
 ---

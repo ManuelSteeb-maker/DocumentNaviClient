@@ -1,9 +1,9 @@
 {
   "$schema": "https://raw.githubusercontent.com/stryker-mutator/stryker-net/master/docs/schema/stryker-schema.json",
   "stryker-config": {
-    "project": "../../RazorApp.slnx",
+    "project": "DocumentNavi.csproj",
     "mutate": [
-      "../../DocumentNavi/**/*.cs",
+      "**/*.cs",
       "!**/*.g.cs",
       "!**/AssemblyInfo.cs"
     ],

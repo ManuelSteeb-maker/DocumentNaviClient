@@ -112,8 +112,8 @@ Dieses Projekt folgt **Semantic Versioning** (MAJOR.MINOR.PATCH):
 ## Kontakt
 
 Bei Fragen zum Changelog:
-- GitHub Issues: https://github.com/ManuelSteeb-maker/RazorApp/issues
-- Discussions: https://github.com/ManuelSteeb-maker/RazorApp/discussions
+- GitHub Issues: https://github.com/ManuelSteeb-maker/DocumentNaviClient/issues
+- Discussions: https://github.com/ManuelSteeb-maker/DocumentNaviClient/discussions
 
 ---
 

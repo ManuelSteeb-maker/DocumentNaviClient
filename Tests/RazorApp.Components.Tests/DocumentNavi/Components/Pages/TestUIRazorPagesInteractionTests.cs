@@ -86,7 +86,7 @@ public class DocumentNaviRazorPagesInteractionTests
 
         while (current is not null)
         {
-            var hasSolution = File.Exists(Path.Combine(current.FullName, "RazorApp.slnx"));
+            var hasSolution = File.Exists(Path.Combine(current.FullName, "DocumentNaviClient.slnx"));
             var hasProject = File.Exists(Path.Combine(current.FullName, "DocumentNavi", "DocumentNavi.csproj"));
 
             if (hasSolution && hasProject)

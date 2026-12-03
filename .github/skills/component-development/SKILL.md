@@ -5,7 +5,7 @@ description: Implement Razor components, layouts, and shared UI behavior for the
 
 # Blazor Component Development
 
-Use this skill when creating or changing Razor components, code-behind files, layouts, or shared UI behavior in `LilyMassage` or `TestUI`.
+Use this skill when creating or changing Razor components, code-behind files, layouts, or shared UI behavior in `DocumentNavi`.
 
 ## Rules
 - Keep business and domain logic out of UI-only components.

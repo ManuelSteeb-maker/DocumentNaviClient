@@ -2,15 +2,14 @@
 
 ## Purpose
 
-This repository contains two Blazor Server applications, `LilyMassage` and `TestUI`, plus supporting xUnit test projects. Treat this file as the leading repository guidance.
+This repository contains the `DocumentNavi` Blazor Server application and supporting xUnit test projects in `DocumentNaviClient.slnx`. Treat this file as the leading repository guidance.
 
 If repository-specific README or local docs define stricter rules, follow those first.
 
 ## Repository Context
 
-- `LilyMassage` is the customer-facing site for the massage business.
-- `TestUI` is the admin and test application for CRM-style and component-showcase workflows.
-- Shared frontend behavior relies on `Razor.Components`, `MudBlazor`, `LanguageService`, and the existing code-behind patterns already used in the repo.
+- `DocumentNavi` is the production Blazor application for document and CRM workflows.
+- Frontend behavior relies on `Razor.Components`, `MudBlazor`, `LanguageService`, and the existing code-behind patterns already used in the repo.
 - Environment-specific app configuration uses the `APP_CONFIG_ENV` startup pattern.
 - Tests live under `Tests/RazorApp.UnitTests`, `Tests/RazorApp.Components.Tests`, and `Tests/RazzorApp.IntegrationTests`.
 
@@ -40,7 +39,7 @@ Use the matching skill when the task fits its scope. If a task crosses multiple 
 - Use context-specific localization keys instead of broad shared keys like `Document.Common.Refresh` when wording should differ by feature scope.
 - Keep UI concerns.
 - Prefer the existing `Razor.Components` and `MudBlazor` patterns already used in the repo.
-- For TestUI admin UIs, prefer framework controls (CrudPage, GenericGrid, existing CRUD patterns) over custom-built table/form controls; use custom controls only when necessary, with likely exception for user assignment flows.
+- For DocumentNavi admin UIs, prefer framework controls (CrudPage, GenericGrid, existing CRUD patterns) over custom-built table/form controls; use custom controls only when necessary, with likely exception for user assignment flows.
 - Add or update tests when behavior changes.
 - Add XML docs to new public, protected, and internal members, including test helpers when useful.
 - Keep async flows async and dispose event handlers or subscriptions.
@@ -65,7 +64,7 @@ Use the matching skill when the task fits its scope. If a task crosses multiple 
 
 - Build the affected app or solution.
 - Run the relevant unit, component, and integration tests for the touched area.
-- Sanity-check both `LilyMassage` and `TestUI` when shared behavior changes.
+- Sanity-check `DocumentNavi` when shared behavior changes.
 - Follow the repository’s existing async, localization, and UI patterns.
 - Verify updated documentation links and skill names resolve to real files.
 

@@ -5,7 +5,7 @@ description: Configure Program.cs, dependency injection, middleware, and environ
 
 # App Startup and Service Registration
 
-Use this skill when changing `Program.cs`, `ServiceExtensions`, configuration loading, dependency injection, or middleware setup in `LilyMassage` or `TestUI`.
+Use this skill when changing `Program.cs`, `ServiceExtensions`, configuration loading, dependency injection, or middleware setup in `DocumentNavi`.
 
 ## Rules
 - Keep app startup concerns in the app project, not inside components or page code.

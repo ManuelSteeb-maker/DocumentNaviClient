@@ -141,8 +141,7 @@ jobs:
         shell: pwsh
         run: |
           $projects = @(
-            'LilyMassage/LilyMassage.csproj',
-            'TestUI/TestUI.csproj'
+            'DocumentNavi/DocumentNavi.csproj'
           )
 
           foreach ($project in $projects) {
@@ -162,17 +161,17 @@ jobs:
           }
 
       - name: Restore solution
-        run: dotnet restore RazorApp.slnx
+        run: dotnet restore DocumentNaviClient.slnx
 
       - name: Build solution
-        run: dotnet build RazorApp.slnx --configuration Release --no-restore /p:Version=${{ env.PACKAGE_VERSION }} /p:PackageVersion=${{ env.PACKAGE_VERSION }} /p:ContinuousIntegrationBuild=true
+        run: dotnet build DocumentNaviClient.slnx --configuration Release --no-restore /p:Version=${{ env.PACKAGE_VERSION }} /p:PackageVersion=${{ env.PACKAGE_VERSION }} /p:ContinuousIntegrationBuild=true
 
-      - name: Publish LilyMassage
+      - name: Publish DocumentNavi
         run: |
-          dotnet publish LilyMassage/LilyMassage.csproj \
+          dotnet publish DocumentNavi/DocumentNavi.csproj \
             --configuration Release \
             --no-build \
-            -o LilyMassage/publish /p:UseAppHost=false \
+            -o DocumentNavi/publish /p:UseAppHost=false \
             /p:Version=${{ env.PACKAGE_VERSION }} /p:PackageVersion=${{ env.PACKAGE_VERSION }} /p:ContinuousIntegrationBuild=true
 
       - name: Normalize owner to lowercase
@@ -181,10 +180,10 @@ jobs:
 
       - name: Build Docker images
         run: |
-          docker build \
-            -t $REGISTRY/$OWNER_LC/lily-massage:develop \
-            -t $REGISTRY/$OWNER_LC/lily-massage:${PACKAGE_VERSION} \
-            -f LilyMassage/Dockerfile LilyMassage/publish
+          docker build --target published \
+            -t $REGISTRY/$OWNER_LC/documentnaviclient:develop \
+            -t $REGISTRY/$OWNER_LC/documentnaviclient:${PACKAGE_VERSION} \
+            -f DocumentNavi/Dockerfile DocumentNavi/publish
         env:
           REGISTRY: ghcr.io
 
@@ -197,8 +196,8 @@ jobs:
 
       - name: Push Docker images
         run: |
-          docker push $REGISTRY/$OWNER_LC/lily-massage:develop
-          docker push $REGISTRY/$OWNER_LC/lily-massage:${PACKAGE_VERSION}
+          docker push $REGISTRY/$OWNER_LC/documentnaviclient:develop
+          docker push $REGISTRY/$OWNER_LC/documentnaviclient:${PACKAGE_VERSION}
         env:
           REGISTRY: ghcr.io
 
@@ -222,4 +221,4 @@ jobs:
       - name: Restore CI-only package reference changes
         if: always()
         shell: bash
-        run: git restore -- LilyMassage/LilyMassage.csproj TestUI/TestUI.csproj
+        run: git restore -- DocumentNavi/DocumentNavi.csproj

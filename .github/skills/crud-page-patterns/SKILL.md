@@ -17,7 +17,7 @@ Use this skill when working on pages that use `CrudPage`, `GenericChildCrudSecti
 - Use existing generic filters and dropdown patterns from the repo rather than custom one-off wiring.
 
 ## Example
-- Update `TestUI/Components/Pages/Crm/Customer.razor` together with its edit models and child address grid when changing customer management behavior.
+- Update `DocumentNavi/Components/Pages/Crm/Customer.razor` together with its edit models and child address grid when changing customer management behavior.
 
 ## When not to use
 - Public marketing or content pages that do not use CRUD helpers.

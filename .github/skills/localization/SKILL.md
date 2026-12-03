@@ -12,11 +12,11 @@ Use this skill when changing user-visible text, translation keys, or `LanguageSe
 - Keep key names consistent with the repository’s existing namespaces and naming style.
 - If no key is found, the existing missing-localization mechanism records an entry; do not add keys to JSON files, as they are no longer used.
 - Keep language-change event subscriptions paired with clean disposal.
-- Prefer reusable keys and shared wording when the same concept appears in both apps.
+- Prefer reusable keys and shared wording when the same concept appears in multiple places.
 - Do not use localization work to rename non-user-facing identifiers or technical constants.
 
 ## Example
-- Use a new `Home.*` key via `LanguageService.T(...)` in `LilyMassage/Components/Pages/Home.razor`; the missing-localization flow covers keys that do not resolve yet.
+- Use a new `Home.*` key via `LanguageService.T(...)` in `DocumentNavi/Components/Pages/Home.razor`; the missing-localization flow covers keys that do not resolve yet.
 
 ## When not to use
 - Internal constants, endpoint names, or model property names that are not shown to users.

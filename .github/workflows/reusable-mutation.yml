@@ -129,15 +129,15 @@ jobs:
             SELECTED_SCOPES+=("$2")
           }
 
-          if has_match '^Tests/RazorApp.Components.Tests/|^LilyMassage/Components/|^TestUI/Components/'; then
+          if has_match '^Tests/RazorApp.Components.Tests/|^DocumentNavi/Components/'; then
             add_item '{"name":"Components","working-directory":"Tests/RazorApp.Components.Tests","config":"stryker-config.components.json","output":"../../mutation-report-components","artifact":"mutation-report-components"}' "Components"
           fi
 
-          if has_match '^Tests/RazorApp.UnitTests/|^LilyMassage/Models/|^LilyMassage/ServiceExtensions/|^LilyMassage/Program\.cs$|^TestUI/Models/|^TestUI/Services/|^TestUI/ServiceExtensions/|^TestUI/Program\.cs$'; then
+          if has_match '^Tests/RazorApp.UnitTests/|^DocumentNavi/Models/|^DocumentNavi/Services/|^DocumentNavi/ServiceExtensions/|^DocumentNavi/Program\.cs$'; then
             add_item '{"name":"Unit","working-directory":"Tests/RazorApp.UnitTests","config":"stryker-config.unit.json","output":"../../mutation-report-unit","artifact":"mutation-report-unit"}' "Unit"
           fi
 
-          if has_match '^Tests/RazzorApp.IntegrationTests/|^LilyMassage/ServiceExtensions/|^LilyMassage/Program\.cs$|^TestUI/ServiceExtensions/|^TestUI/Program\.cs$'; then
+          if has_match '^Tests/RazzorApp.IntegrationTests/|^DocumentNavi/ServiceExtensions/|^DocumentNavi/Program\.cs$'; then
             add_item '{"name":"Integration","working-directory":"Tests/RazzorApp.IntegrationTests","config":"stryker-config.integration.json","output":"../../mutation-report-integration","artifact":"mutation-report-integration"}' "Integration"
           fi
 
@@ -192,7 +192,7 @@ jobs:
             --store-password-in-clear-text
 
       - name: Restore solution
-        run: dotnet restore RazorApp.slnx
+        run: dotnet restore DocumentNaviClient.slnx
 
       - name: Run mutation tests
         shell: bash

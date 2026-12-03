@@ -1,6 +1,6 @@
-# CRM Frontend - DocumentNavi (Test semver 2.3.0
+# DocumentNaviClient
 
-**Blazor Server applications** for Customer Relationship Management (CRM) with multi-language support and modern UI.
+**DocumentNavi** is a Blazor Server application for document and CRM workflows with multi-language support and a modern UI. The solution is `DocumentNaviClient.slnx`; the application project is `DocumentNavi/DocumentNavi.csproj`. See [.github/SEMVER_RELEASE_FLOW.md](.github/SEMVER_RELEASE_FLOW.md) for CI, release, and GitHub Actions setup.
 
 > **Modern Blazor Server Applications** with Clean Architecture and Enterprise Patterns
 
@@ -29,10 +29,9 @@
 4. **Localization**: Multi-language support via LanguageService
 
 ### For Product Managers (Testing Features)
-1. **LilyMassage**: Run and test customer-facing website
-2. **DocumentNavi**: Run and test admin dashboard
-3. **Backend data**: Populate via [CRM Backend](../backend/README.md) API
-4. **Local testing**: See [Installation](#installation) for setup
+1. **DocumentNavi**: Run and test the application.
+2. **Backend data**: Populate via the CRM backend API.
+3. **Local testing**: Restore and run `DocumentNavi/DocumentNavi.csproj` with the required backend configuration.
 
 ---
 
@@ -306,7 +305,7 @@ Both use:
 ### Data Flow: Viewing Customer List
 
 \\\
-1. User opens LilyMassage ? Customers page
+1. User opens the DocumentNavi Customers page
 2. Blazor renders GenericGrid<Customer> component
 3. GenericGrid.OnInitializedAsync()
    +- Calls: IGridDataProvider.GetAsync("customers", filter, page, etc.)

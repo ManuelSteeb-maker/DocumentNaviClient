@@ -19,6 +19,11 @@ FROM build AS publish
 ARG BUILD_CONFIGURATION=Release
 RUN dotnet publish "DocumentNavi.csproj" -c $BUILD_CONFIGURATION --no-build -o /app/publish /p:UseAppHost=false
 
+FROM base AS published
+WORKDIR /app
+COPY . .
+ENTRYPOINT ["dotnet", "DocumentNavi.dll"]
+
 FROM base AS final
 WORKDIR /app
 COPY --from=publish /app/publish .

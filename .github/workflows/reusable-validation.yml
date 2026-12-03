@@ -70,8 +70,7 @@ jobs:
         shell: pwsh
         run: |
           $projects = @(
-            'LilyMassage/LilyMassage.csproj',
-            'TestUI/TestUI.csproj'
+            'DocumentNavi/DocumentNavi.csproj'
           )
 
           foreach ($project in $projects) {
@@ -91,10 +90,10 @@ jobs:
           }
 
       - name: Restore solution
-        run: dotnet restore RazorApp.slnx
+        run: dotnet restore DocumentNaviClient.slnx
 
       - name: Build solution
-        run: dotnet build RazorApp.slnx --configuration Release --no-restore --no-logo
+        run: dotnet build DocumentNaviClient.slnx --configuration Release --no-restore --no-logo
 
       - name: Run integration tests
         run: |
@@ -182,4 +181,4 @@ jobs:
       - name: Restore original package references
         if: ${{ always() && inputs.use-prerelease-packages && steps.prerelease-references.outcome != 'skipped' }}
         shell: bash
-        run: git restore -- LilyMassage/LilyMassage.csproj TestUI/TestUI.csproj
+        run: git restore -- DocumentNavi/DocumentNavi.csproj

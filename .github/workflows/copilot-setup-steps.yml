@@ -21,11 +21,15 @@ jobs:
 
       - name: Register private NuGet feed
         env:
-          NUGET_FEED_TOKEN: ${{ secrets.NUGET_FEED_TOKEN }}
+          ACTIONS_NUGET_FEED_TOKEN: ${{ secrets.NUGET_FEED_TOKEN }}
+          ACTIONS_NUGET_FEED_USERNAME: ${{ secrets.USERNAME }}
+          NUGET_FEED_OWNER: ${{ github.repository_owner }}
         run: |
-          if [ -z "$NUGET_FEED_TOKEN" ]; then echo "NUGET_FEED_TOKEN is empty: the secret is not available to this job"; exit 1; fi
-          dotnet nuget add source
-            || dotnet nuget update source github --source https://nuget.pkg.github.com/ManuelSteeb-maker/index.json --username ManuelSteeb-maker --password "$NUGET_FEED_TOKEN" --store-password-in-clear-text
+          NUGET_FEED_TOKEN="${NUGET_FEED_TOKEN:-$ACTIONS_NUGET_FEED_TOKEN}"
+          NUGET_FEED_USERNAME="${USERNAME:-$ACTIONS_NUGET_FEED_USERNAME}"
+          if [ -z "$NUGET_FEED_TOKEN" ] || [ -z "$NUGET_FEED_USERNAME" ]; then echo "::error::NUGET_FEED_TOKEN and USERNAME must be available to the setup job"; exit 1; fi
+          dotnet nuget add source "https://nuget.pkg.github.com/$NUGET_FEED_OWNER/index.json" \
+            --name github --username "$NUGET_FEED_USERNAME" --password "$NUGET_FEED_TOKEN" --store-password-in-clear-text
 
       - name: Restore packages
-        run: dotnet restore RazorApp.slnx
+        run: dotnet restore DocumentNaviClient.slnx

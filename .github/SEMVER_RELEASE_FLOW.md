@@ -6,6 +6,21 @@ This document describes the label-driven semantic versioning release flow implem
 
 The repository follows a structured release process with semantic versioning labels to control version bumping when merging from `develop` to `master`.
 
+## Repository setup
+
+- Create `develop` from `master` before enabling the scheduled promotion. Create the `semver:patch` and `semver:feature` labels.
+- Under Settings > Secrets and variables > Actions, add repository secrets:
+  - `USERNAME`: the GitHub account name used to access the private NuGet feed.
+  - `TOKEN`: a classic personal access token with `read:packages` and access to the private GitHub Packages dependencies. Authorize SSO if required. Reuse an existing suitable token if desired.
+  - `GH_MERGE_TOKEN`: a personal access token restricted to this repository with Contents and Pull requests read/write permissions. Its account must be allowed to create and merge PRs under the repository rules. A PAT is required for these operations to trigger subsequent workflows.
+  - `STRYKER_DASHBOARD_API_KEY`: optional; only needed if publishing to a configured Stryker dashboard project. Without it mutation reports remain workflow artifacts.
+- For Copilot cloud agent setup, add `NUGET_FEED_TOKEN` and `USERNAME` under Settings > Secrets and variables > Agents. The token needs the same package-read access as `TOKEN`. Agents secrets are separate from Actions secrets. For a manually dispatched setup workflow, make `NUGET_FEED_TOKEN` and `USERNAME` available as Actions secrets to the `copilot` environment as well, and avoid approval restrictions that prevent the job from running.
+- `GITHUB_TOKEN` is supplied automatically by Actions; do not create it as a secret. The workflows request the required repository and package permissions. Ensure repository/organization Actions policy allows these permissions.
+- Enable Actions, allow merge commits and auto-merge in repository settings, and configure branch rules and required checks for `develop` and `master`. The merge-token account must comply with those rules. Auto-merge only waits when a protection requirement is still pending; otherwise GitHub can merge immediately.
+- Set GitHub Pages source to GitHub Actions if the optional master reporting site is wanted. Reporting and mutation jobs are informational.
+- Grant this repository permission to publish its own GHCR package if an existing package with the same name already exists. Images are `ghcr.io/<owner>/documentnaviclient:develop`, `:latest`, and version tags; they must not be shared with another repository.
+- The first `develop` push must come from a merged, labelled PR: direct pushes fail pre-release version computation. External fork PRs cannot access repository secrets by default.
+
 ## Labels
 
 Two labels control version bumping:
@@ -17,7 +32,7 @@ Two labels control version bumping:
 
 When opening a PR targeting the `develop` branch:
 
-1. **Semver Label Validation** (job: `validate-semver-label`)
+1. **Semver Label Validation** (job: `require-semver-label`)
    - Requires exactly **one** semver label: `semver:patch` or `semver:feature`
    - Runs on: PR opened, reopened, synchronized, labeled, unlabeled, or ready for review
    - Fails if no label or multiple labels are present
@@ -38,7 +53,7 @@ When code is pushed to the `develop` branch:
 
 1. **Validation** — Validates code with prerelease packages
 2. **Version Computation** — Reads the merged PR's semver label
-   - Defaults to `semver:patch` if no label is found
+   - Requires a merged PR targeting `develop` with exactly one semver label; direct pushes and missing or multiple labels fail
    - Computes prerelease version: `<major>.<nextMinor/Patch>-pre.<yyyymmdd>.<run_number>`
 3. **Build & Publish** — Builds, publishes Docker images, and creates prerelease Git tag
 
@@ -71,11 +86,12 @@ When a PR targets `master`:
 
 ## Workflow: Nightly Sync (`nightly-develop-to-master.yml`)
 
-Nightly automation:
+Scheduled automation runs on Mondays at 23:00 Europe/Berlin (or manually):
 
 1. Checks if `develop` has commits ahead of `master`
-2. Creates or updates a PR from `develop` to `master`
-3. Auto-merges the PR (triggering the `master-release.yml` workflow)
+2. Requires a successful pre-release run and matching tag for the current develop commit
+3. Creates or updates a PR from `develop` to `master`
+4. Enables auto-merge after validation (triggering the `master-release.yml` workflow)
 
 ## Version Calculation Example
 

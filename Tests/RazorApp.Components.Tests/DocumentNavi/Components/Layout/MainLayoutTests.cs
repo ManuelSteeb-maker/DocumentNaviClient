@@ -104,7 +104,7 @@ public class MainLayoutTests
 
         while (current is not null)
         {
-            if (File.Exists(Path.Combine(current.FullName, "RazorApp.slnx")))
+            if (File.Exists(Path.Combine(current.FullName, "DocumentNaviClient.slnx")))
             {
                 return Path.Combine(current.FullName, relativePath.Replace('/', Path.DirectorySeparatorChar));
             }
