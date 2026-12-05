@@ -22,6 +22,11 @@ public class PageRenderingSmokeTests
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         RegisterDocumentNaviServices(ctx.Services);
         EnsureInitializedNavigationManager(ctx.Services, "https://DocumentNavi.test/");
+        ctx.Services.ConfigureHttpClientDefaults(http =>
+        {
+            http.ConfigureHttpClient(client => client.BaseAddress ??= new Uri("https://DocumentNavi.test/"));
+            http.ConfigurePrimaryHttpMessageHandler(() => new RegistrationSettingsHandler());
+        });
         SetTenantId(ctx.Services, "DocumentNavi");
 
         var markups = new[]
@@ -81,6 +86,18 @@ public class PageRenderingSmokeTests
     /// <summary>
     /// Initialized navigation manager for rendering tests.
     /// </summary>
+    private sealed class RegistrationSettingsHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var response = new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent("{\"multiTenantEnabled\":false,\"registrationMode\":\"CreateTenant\"}", System.Text.Encoding.UTF8, "application/json")
+            };
+            return Task.FromResult(response);
+        }
+    }
+
     private sealed class TestNavigationManager : NavigationManager
     {
         /// <summary>

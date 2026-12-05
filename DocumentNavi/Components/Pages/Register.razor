@@ -1,56 +1,18 @@
 @page "/register"
-@using Razor.Services
+@using Razor.Components.Authentication
 @using Razor.Components.Common
 @using Microsoft.AspNetCore.Authorization
-@inject Razor.Services.AuthenticationService Auth
 @attribute [Menu("Nav.Register", Order = 80)]
 @attribute [AllowAnonymous]
 @inherits Base
 
 <PageTitle>@LanguageService.T("Nav.Register")</PageTitle>
 
-<section class="lily-section">
-    <h1>@LanguageService.T("Nav.Register")</h1>
-    <div class="lily-auth-card">
-        <EditForm Model="model" OnValidSubmit="HandleRegister">
-            <DataAnnotationsValidator />
-            <div class="lily-form-group">
-                <MudTextField @bind-Value="model.Username" Placeholder="@LanguageService.T("Auth.Username")" Variant="Variant.Outlined" FullWidth="true" Class="lily-input" />
-            </div>
-            <div class="lily-form-group">
-                <MudTextField @bind-Value="model.Password" Placeholder="@LanguageService.T("Auth.Password")" InputType="InputType.Password" Variant="Variant.Outlined" FullWidth="true" Class="lily-input" />
-            </div>
-            <div class="lily-form-group">
-                <MudTextField @bind-Value="model.Email" Placeholder="@LanguageService.T("Auth.Email")" Variant="Variant.Outlined" FullWidth="true" Class="lily-input" />
-            </div>
-            <div class="lily-form-group">
-                <MudTextField @bind-Value="model.GivenName" Placeholder="@LanguageService.T("Auth.GivenName")" Variant="Variant.Outlined" FullWidth="true" Class="lily-input" />
-            </div>
-            <div class="lily-form-group">
-                <MudTextField @bind-Value="model.FamilyName" Placeholder="@LanguageService.T("Auth.FamilyName")" Variant="Variant.Outlined" FullWidth="true" Class="lily-input" />
-            </div>
-            @if (!string.IsNullOrEmpty(message))
-            {
-                <div class="lily-success-message">@message</div>
-            }
-            <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" Class="lily-mud-button">@LanguageService.T("Auth.RegisterBtn")</MudButton>
-        </EditForm>
+<section class="container py-4">
+    <div class="row justify-content-center">
+        <div class="col-12 col-md-9 col-lg-7 col-xl-6">
+            <h1 class="text-center">@LanguageService.T("Nav.Register")</h1>
+            <RegistrationForm />
+        </div>
     </div>
 </section>
-
-@code {
-    private KeycloakRegisterRequest model = new();
-    private string? message;
-
-    private async Task HandleRegister()
-    {
-        message = null;
-        var guid = await Auth.RegisterAsync(model);
-        if (guid == null)
-        {
-            message = LanguageService.T("Auth.RegisterFailed");
-            return;
-        }
-        message = LanguageService.T("Auth.RegisterSuccess");
-    }
-}

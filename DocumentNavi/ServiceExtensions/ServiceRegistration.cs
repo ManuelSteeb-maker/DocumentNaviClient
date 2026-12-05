@@ -40,6 +40,7 @@ public static class ServiceRegistration
         builder.Services.AddScoped<AppState>();
         builder.Services.AddScoped<DocumentReviewQueueState>();
         builder.Services.AddScoped<DocumentWorkspaceContextState>();
+        builder.Services.AddScoped<IDocumentReviewGraphQlClient, DocumentReviewGraphQlClient>();
         builder.Services.AddScoped<IDocumentReevaluationClient, DocumentReevaluationClient>();
         builder.Services.AddScoped<IAiCategoryProposalClient, AiCategoryProposalClient>();
         builder.Services.AddScoped<IAuthorizationManagementClient, AuthorizationManagementClient>();
