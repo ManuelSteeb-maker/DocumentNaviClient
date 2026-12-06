@@ -2,6 +2,7 @@ using DocumentNavi.Services.Administration;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 using Razor.Components.GenericGrid;
+using Razor.Cqrs;
 using Razor.Http;
 using Razor.Models;
 using DocumentNavi.Models.Administration.Authorization;
@@ -18,10 +19,17 @@ public partial class AuthorizationManagement
     private bool isAssignedAccessBusy;
     private bool isRolePermissionBusy;
     private bool isAuthTestBusy;
+    private bool isInviteBusy;
+    private int? inviteExpirationDays;
+    private string? inviteError;
+    private TenantInviteResponse? tenantInvite;
+    private int inviteIdentityVersion;
 
     private string? userAccessError;
     private string? accessUsername;
     private string? accessUserIdText;
+    private UserAccessIdentityMode accessIdentityMode;
+    private bool hasSelectedAccessUser;
     private bool isIdentityValid;
     private string? identityValidationMessage;
     private string? rolePermissionError;
@@ -44,6 +52,7 @@ public partial class AuthorizationManagement
     private IReadOnlyList<UserPermissionAssignmentRow> userPermissionAssignmentRows = [];
     private IReadOnlyList<KeycloakRoleDto> rolePermissionRoles = [];
     private IReadOnlyList<KeycloakPermissionDto> rolePermissionAllPermissions = [];
+    private int scopeVersion;
     private IReadOnlyList<RolePermissionAssignmentRow> rolePermissionRows = [];
     private IReadOnlyList<RolePermissionAssignmentRow> selectedRolePermissionRows = [];
     private int rolePermissionSelectionVersion;
@@ -56,18 +65,20 @@ public partial class AuthorizationManagement
     private CancellationTokenSource assignedAccessCts = new();
 
     [Inject] private IAuthorizationManagementClient AuthorizationClient { get; set; } = default!;
+    [Inject] private ICqrsDataProvider CqrsDataProvider { get; set; } = default!;
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
     [Inject] private IDialogService Dialogs { get; set; } = default!;
     [Inject] private IApiExceptionNotifier ApiErrors { get; set; } = default!;
 
-    private bool CanManageAuthorization => CurrentUser.IsAuthenticated && CurrentUser.HasRole("admin");
+    private bool CanManageAuthorization => CurrentUser.IsAuthenticated;
+    private bool CanManageRoles => CanManageAuthorization && CurrentUser.HasRole("admin");
 
     /// <inheritdoc />
     protected override void OnInitialized()
     {
 
         LanguageService.OnChange += RefreshPage;
-        CurrentUser.OnChange += RefreshPage;
+        CurrentUser.OnChange += OnCurrentUserChanged;
         ApiErrors.ExceptionCaptured += CaptureApiErrorAsync;
     }
 
@@ -78,6 +89,52 @@ public partial class AuthorizationManagement
             return;
 
         await ReloadRolePermissionDataAsync();
+    }
+
+    private async Task CreateTenantInviteAsync()
+    {
+        if (!CanManageAuthorization || isInviteBusy || inviteExpirationDays is <= 0)
+            return;
+
+        var version = inviteIdentityVersion;
+        isInviteBusy = true;
+        inviteError = null;
+        try
+        {
+            var invite = await ExecuteAsync<TenantInviteResponse?>(
+                "api/TenantRegistration/invite",
+                () => CqrsDataProvider.SendAsync<TenantInviteResponse>(
+                    "api/TenantRegistration/invite", HttpMethod.Post,
+                    body: new { ExpiresInDays = inviteExpirationDays ?? 0 }));
+            if (version != inviteIdentityVersion || disposed)
+                return;
+            if (invite is null || string.IsNullOrWhiteSpace(invite.Code) || invite.ExpiresAt == default)
+                throw new InvalidOperationException("The invite response is incomplete.");
+
+            tenantInvite = invite;
+        }
+        catch (AuthorizationRequestException ex)
+        {
+            if (version != inviteIdentityVersion || disposed)
+                return;
+            inviteError = ex.Error.Status is 401 or 403
+                ? LanguageService.T("AuthorizationManagement.AuthorizationDenied")
+                : BuildApiErrorMessage(ex.Error);
+        }
+        catch (Exception)
+        {
+            if (version != inviteIdentityVersion || disposed)
+                return;
+            inviteError = LanguageService.T("AuthorizationManagement.Errors.Generic");
+        }
+        finally
+        {
+            if (!disposed)
+            {
+                isInviteBusy = false;
+                await InvokeAsync(StateHasChanged);
+            }
+        }
     }
 
     private Task OnUsernameChanged(string? value)
@@ -94,37 +151,49 @@ public partial class AuthorizationManagement
         return Task.CompletedTask;
     }
 
+    private Task OnAccessIdentityModeChanged(UserAccessIdentityMode mode)
+    {
+        accessIdentityMode = mode;
+        accessUsername = null;
+        ClearCurrentIdentitySelection();
+        return Task.CompletedTask;
+    }
+
     private Task OnUserIdChanged(string? value)
     {
         var previousUserId = accessUserIdText?.Trim();
-        var nextUserId = value?.Trim();
-
         accessUserIdText = value;
 
-        if (string.Equals(previousUserId, nextUserId, StringComparison.Ordinal))
+        if (accessIdentityMode != UserAccessIdentityMode.UserId ||
+            string.Equals(previousUserId, value?.Trim(), StringComparison.Ordinal))
             return Task.CompletedTask;
 
-        if (!Guid.TryParse(nextUserId, out _))
+        isIdentityValid = Guid.TryParse(value, out _);
+        if (!isIdentityValid)
+        {
+            ClearAssignedAccessState();
             return Task.CompletedTask;
+        }
 
         return RefreshAssignedAccessForCurrentIdentityAsync();
     }
 
-    private async Task OnIdentityValidChanged(bool value)
+    private Task OnAccessUserSelectedAsync(UserIdentityOption user)
     {
-        isIdentityValid = value;
+        accessUsername = user.Username;
+        accessUserIdText = Guid.TryParse(user.Id, out _) ? user.Id : null;
+        hasSelectedAccessUser = !string.IsNullOrWhiteSpace(accessUserIdText) || !string.IsNullOrWhiteSpace(accessUsername);
+        isIdentityValid = hasSelectedAccessUser;
+        return RefreshAssignedAccessForCurrentIdentityAsync();
+    }
 
-        if (!value)
-        {
+    private Task OnIdentityValidChanged(bool value)
+    {
+        isIdentityValid = value && (accessIdentityMode == UserAccessIdentityMode.UserId || hasSelectedAccessUser);
+        if (!isIdentityValid)
             ClearAssignedAccessState();
-            await InvokeAsync(StateHasChanged);
-            return;
-        }
 
-        if (!Guid.TryParse(accessUserIdText, out _))
-            return;
-
-        await RefreshAssignedAccessForCurrentIdentityAsync();
+        return Task.CompletedTask;
     }
 
     private Task OnValidationMessageChanged(string? value)
@@ -136,6 +205,7 @@ public partial class AuthorizationManagement
     private void ClearCurrentIdentitySelection()
     {
         accessUserIdText = null;
+        hasSelectedAccessUser = false;
         isIdentityValid = false;
         identityValidationMessage = null;
         ClearAssignedAccessState();
@@ -143,6 +213,8 @@ public partial class AuthorizationManagement
 
     private void ClearAssignedAccessState()
     {
+        assignedAccessCts.Cancel();
+        isAssignedAccessBusy = false;
         assignedRoles = [];
         effectivePermissions = [];
         userRoleAssignmentRows = [];
@@ -174,10 +246,9 @@ public partial class AuthorizationManagement
     {
         try
         {
-            var encodedRoleName = Uri.EscapeDataString(roleName);
-            var rolePermissions = await ExecuteAsync<IReadOnlyList<KeycloakPermissionDto>>(
-                $"api/KeycloakAuthorizationManagement/roles/{encodedRoleName}/permissions",
-                () => AuthorizationClient.GetRolePermissionsAsync(roleName));
+            var rolePermissions = rolePermissionAllPermissions
+                .Where(permission => permission.Roles.Contains(roleName, StringComparer.OrdinalIgnoreCase))
+                .ToArray();
 
             var dialog = await Dialogs.ShowAsync<RolePermissionsDialog>(
                 $"{LanguageService.T("AuthorizationManagement.Tabs.Permissions")}: {roleName}",
@@ -237,7 +308,7 @@ public partial class AuthorizationManagement
                 .Select(permission => new UserPermissionAssignmentRow
                 {
                     Name = permission.Name,
-                    Roles = permission.Roles is { Count: > 0 } ? string.Join(", ", permission.Roles) : string.Empty,
+                    Roles = string.Join(", ", permission.Roles),
                     IsAssigned = permission.IsEffective
                 })
         ];
@@ -263,51 +334,33 @@ public partial class AuthorizationManagement
         selectedRolePermissionRows = rows;
 
     private bool CanAssignSelectedRolePermissions() =>
-        !isRolePermissionBusy
+        CanManageRoles
+        && !isRolePermissionBusy
         && !string.IsNullOrWhiteSpace(selectedRolePermissionName)
         && selectedRolePermissionRows.Any(row => !row.IsAssigned);
 
     private bool CanUnassignSelectedRolePermissions() =>
-        !isRolePermissionBusy
+        CanManageRoles
+        && !isRolePermissionBusy
         && !string.IsNullOrWhiteSpace(selectedRolePermissionName)
         && selectedRolePermissionRows.Any(row => row.IsAssigned);
 
-    private Task AssignSelectedRolePermissionsAsync()
+    private Task AssignSelectedRolePermissionsAsync() => ApplyRolePermissionsAsync(false);
+
+    private Task UnassignSelectedRolePermissionsAsync() => ApplyRolePermissionsAsync(true);
+
+    private async Task ApplyRolePermissionsAsync(bool unassign)
     {
-        var permissionsToAssign = selectedRolePermissionRows
-            .Where(row => !row.IsAssigned)
+        var permissionNames = selectedRolePermissionRows
+            .Where(row => row.IsAssigned == unassign)
             .Select(row => row.Name)
             .Where(name => !string.IsNullOrWhiteSpace(name))
             .Distinct(StringComparer.Ordinal)
             .ToArray();
 
-        return ApplyRolePermissionChangesAsync(
-            permissionsToAssign,
-            isAssignOperation: true,
-            "AuthorizationManagement.RolePermissions.SuccessAssigned");
-    }
-
-    private Task UnassignSelectedRolePermissionsAsync()
-    {
-        var permissionsToUnassign = selectedRolePermissionRows
-            .Where(row => row.IsAssigned)
-            .Select(row => row.Name)
-            .Where(name => !string.IsNullOrWhiteSpace(name))
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-
-        return ApplyRolePermissionChangesAsync(
-            permissionsToUnassign,
-            isAssignOperation: false,
-            "AuthorizationManagement.RolePermissions.SuccessUnassigned");
-    }
-
-    private async Task ApplyRolePermissionChangesAsync(
-        IReadOnlyList<string> permissionNames,
-        bool isAssignOperation,
-        string successMessageKey)
-    {
-        if (permissionNames.Count == 0 || string.IsNullOrWhiteSpace(selectedRolePermissionName))
+        if (!CanManageRoles || permissionNames.Length == 0 || string.IsNullOrWhiteSpace(selectedRolePermissionName)
+            || !rolePermissionRoles.Any(role => string.Equals(role.Name, selectedRolePermissionName, StringComparison.Ordinal))
+            || permissionNames.Any(name => !rolePermissionRows.Any(permission => permission.IsAssigned == unassign && string.Equals(permission.Name, name, StringComparison.Ordinal))))
         {
             Snackbar.Add(LanguageService.T("AuthorizationManagement.UserAccess.RoleAction.NoMatchingItems"), Severity.Info);
             return;
@@ -315,30 +368,28 @@ public partial class AuthorizationManagement
 
         isRolePermissionBusy = true;
         rolePermissionError = null;
+        var version = scopeVersion;
 
         try
         {
             foreach (var permissionName in permissionNames)
             {
+                if (version != scopeVersion || !CanManageRoles)
+                    return;
                 var encodedPermissionName = Uri.EscapeDataString(permissionName);
                 var encodedRoleName = Uri.EscapeDataString(selectedRolePermissionName);
                 var endpoint = $"api/KeycloakAuthorizationManagement/permissions/{encodedPermissionName}/roles/{encodedRoleName}";
 
-                if (isAssignOperation)
-                {
-                    await ExecuteAsync(
-                        endpoint,
-                        () => AuthorizationClient.AssignRoleToPermissionAsync(permissionName, selectedRolePermissionName));
-                    continue;
-                }
-
                 await ExecuteAsync(
                     endpoint,
-                    () => AuthorizationClient.UnassignRoleFromPermissionAsync(permissionName, selectedRolePermissionName));
+                    () => unassign
+                        ? AuthorizationClient.UnassignRoleFromPermissionAsync(permissionName, selectedRolePermissionName)
+                        : AuthorizationClient.AssignRoleToPermissionAsync(permissionName, selectedRolePermissionName));
             }
 
-            Snackbar.Add($"{LanguageService.T(successMessageKey)} ({permissionNames.Count})", Severity.Success);
-            await LoadRolePermissionsForSelectedRoleAsync();
+            var messageKey = unassign ? "AuthorizationManagement.RolePermissions.SuccessUnassigned" : "AuthorizationManagement.RolePermissions.SuccessAssigned";
+            Snackbar.Add($"{LanguageService.T(messageKey)} ({permissionNames.Length})", Severity.Success);
+            await ReloadRolePermissionDataAsync();
         }
         catch (AuthorizationRequestException ex)
         {
@@ -359,103 +410,68 @@ public partial class AuthorizationManagement
 
     private async Task ReloadRolePermissionDataAsync()
     {
+        var version = ++scopeVersion;
+        assignedAccessCts.Cancel();
+        ClearAssignedAccessState();
+        rolePermissionRoles = [];
+        rolePermissionAllPermissions = [];
+        rolePermissionRows = [];
         isRolePermissionBusy = true;
         rolePermissionError = null;
+        userAccessError = null;
 
         try
         {
-            var rolesTask = ExecuteAsync<IReadOnlyList<KeycloakRoleDto>>(
-                "api/KeycloakAuthorizationManagement/roles",
-                () => AuthorizationClient.GetRolesAsync());
+            var roles = await AuthorizationClient.GetRolesAsync();
+            var permissions = await AuthorizationClient.GetPermissionsAsync();
+            if (version != scopeVersion || disposed)
+                return;
 
-            var permissionsTask = ExecuteAsync<IReadOnlyList<KeycloakPermissionDto>>(
-                "api/KeycloakAuthorizationManagement/permissions",
-                () => AuthorizationClient.GetPermissionsAsync());
-
-            await Task.WhenAll(rolesTask, permissionsTask);
-
-            rolePermissionRoles = rolesTask.Result
+            rolePermissionRoles = roles
                 .Where(role => !string.IsNullOrWhiteSpace(role.Name))
                 .OrderBy(role => role.Name, StringComparer.Ordinal)
                 .ToArray();
-
-            rolePermissionAllPermissions = permissionsTask.Result
+            rolePermissionAllPermissions = permissions
                 .Where(permission => !string.IsNullOrWhiteSpace(permission.Name))
                 .OrderBy(permission => permission.Name, StringComparer.Ordinal)
                 .ToArray();
 
-            var roleExists = rolePermissionRoles.Any(role => string.Equals(role.Name, selectedRolePermissionName, StringComparison.Ordinal));
-            if (!roleExists)
+            if (!rolePermissionRoles.Any(role => string.Equals(role.Name, selectedRolePermissionName, StringComparison.Ordinal)))
                 selectedRolePermissionName = null;
 
             if (!string.IsNullOrWhiteSpace(selectedRolePermissionName))
                 await LoadRolePermissionsForSelectedRoleAsync();
-            else
-                rolePermissionRows = [];
+            if (isIdentityValid)
+                await RefreshAssignedAccessForCurrentIdentityAsync();
         }
         catch (AuthorizationRequestException ex)
         {
-            rolePermissionRows = [];
+            if (version != scopeVersion || disposed)
+                return;
             rolePermissionError = BuildApiErrorMessage(ex.Error);
+            userAccessError = rolePermissionError;
             Snackbar.Add(rolePermissionError, Severity.Error);
         }
-        catch
+        catch(Exception ex)
         {
-            rolePermissionRows = [];
+            if (version != scopeVersion || disposed)
+                return;
             rolePermissionError = LanguageService.T("AuthorizationManagement.Errors.Generic");
+            userAccessError = rolePermissionError;
             Snackbar.Add(rolePermissionError, Severity.Error);
         }
         finally
         {
-            isRolePermissionBusy = false;
-            await InvokeAsync(StateHasChanged);
+            if (version == scopeVersion && !disposed)
+            {
+                isRolePermissionBusy = false;
+                await InvokeAsync(StateHasChanged);
+            }
         }
     }
 
-    private async Task LoadRolePermissionsForSelectedRoleAsync()
+    private Task LoadRolePermissionsForSelectedRoleAsync()
     {
-        if (string.IsNullOrWhiteSpace(selectedRolePermissionName))
-            return;
-
-        isRolePermissionBusy = true;
-        rolePermissionError = null;
-
-        try
-        {
-            var encodedRoleName = Uri.EscapeDataString(selectedRolePermissionName);
-            var assignedPermissions = await ExecuteAsync<IReadOnlyList<KeycloakPermissionDto>>(
-                $"api/KeycloakAuthorizationManagement/roles/{encodedRoleName}/permissions",
-                () => AuthorizationClient.GetRolePermissionsAsync(selectedRolePermissionName));
-
-            BuildRolePermissionRows(assignedPermissions);
-            ResetRolePermissionSelections();
-        }
-        catch (AuthorizationRequestException ex)
-        {
-            rolePermissionRows = [];
-            rolePermissionError = BuildApiErrorMessage(ex.Error);
-            Snackbar.Add(rolePermissionError, Severity.Error);
-        }
-        catch
-        {
-            rolePermissionRows = [];
-            rolePermissionError = LanguageService.T("AuthorizationManagement.Errors.Generic");
-            Snackbar.Add(rolePermissionError, Severity.Error);
-        }
-        finally
-        {
-            isRolePermissionBusy = false;
-            await InvokeAsync(StateHasChanged);
-        }
-    }
-
-    private void BuildRolePermissionRows(IReadOnlyList<KeycloakPermissionDto> assignedPermissions)
-    {
-        var assignedPermissionNames = assignedPermissions
-            .Select(permission => permission.Name)
-            .Where(name => !string.IsNullOrWhiteSpace(name))
-            .ToHashSet(StringComparer.Ordinal);
-
         rolePermissionRows =
         [
             .. rolePermissionAllPermissions.Select(permission => new RolePermissionAssignmentRow
@@ -463,9 +479,11 @@ public partial class AuthorizationManagement
                 Name = permission.Name,
                 Resource = permission.Resource,
                 Scope = permission.Scope,
-                IsAssigned = assignedPermissionNames.Contains(permission.Name)
+                IsAssigned = permission.Roles.Contains(selectedRolePermissionName, StringComparer.OrdinalIgnoreCase)
             })
         ];
+        ResetRolePermissionSelections();
+        return Task.CompletedTask;
     }
 
     private void ResetRolePermissionSelections()
@@ -557,25 +575,29 @@ public partial class AuthorizationManagement
     }
 
     private bool CanRunTargetUserRoleTest() =>
-        !isAuthTestBusy
+        CanManageRoles
+        && !isAuthTestBusy
         && TryBuildAuthTestIdentity(showError: false) is not null
-        && !string.IsNullOrWhiteSpace(selectedAuthTestRoleName);
+        && rolePermissionRoles.Any(role => string.Equals(role.Name, selectedAuthTestRoleName, StringComparison.Ordinal));
 
     private bool CanRunTargetUserPermissionNameTest() =>
-        !isAuthTestBusy
+        CanManageRoles
+        && !isAuthTestBusy
         && TryBuildAuthTestIdentity(showError: false) is not null
-        && !string.IsNullOrWhiteSpace(selectedAuthTestPermissionName);
+        && rolePermissionAllPermissions.Any(permission => string.Equals(permission.Name, selectedAuthTestPermissionName, StringComparison.Ordinal));
 
     private bool CanRunTargetUserResourceScopeTest() =>
-        !isAuthTestBusy
+        CanManageRoles
+        && !isAuthTestBusy
         && TryBuildAuthTestIdentity(showError: false) is not null
-        && !string.IsNullOrWhiteSpace(authTestResource)
-        && !string.IsNullOrWhiteSpace(authTestScope);
+        && rolePermissionAllPermissions.Any(permission =>
+            string.Equals(permission.Resource, authTestResource?.Trim(), StringComparison.Ordinal)
+            && string.Equals(permission.Scope, authTestScope?.Trim(), StringComparison.Ordinal));
 
     private Task RunTargetUserRoleTestAsync()
     {
         var identity = TryBuildAuthTestIdentity(showError: true);
-        if (identity is null || string.IsNullOrWhiteSpace(selectedAuthTestRoleName))
+        if (identity is null || !CanRunTargetUserRoleTest() || string.IsNullOrWhiteSpace(selectedAuthTestRoleName))
             return Task.CompletedTask;
 
         var request = new TestRoleForUserRequestDto
@@ -594,7 +616,7 @@ public partial class AuthorizationManagement
     private Task RunTargetUserPermissionNameTestAsync()
     {
         var identity = TryBuildAuthTestIdentity(showError: true);
-        if (identity is null || string.IsNullOrWhiteSpace(selectedAuthTestPermissionName))
+        if (identity is null || !CanRunTargetUserPermissionNameTest() || string.IsNullOrWhiteSpace(selectedAuthTestPermissionName))
             return Task.CompletedTask;
 
         var request = new TestPermissionNameForUserRequestDto
@@ -613,9 +635,8 @@ public partial class AuthorizationManagement
     private Task RunTargetUserPermissionResourceScopeTestAsync()
     {
         var identity = TryBuildAuthTestIdentity(showError: true);
-        if (identity is null
-            || string.IsNullOrWhiteSpace(authTestResource)
-            || string.IsNullOrWhiteSpace(authTestScope))
+        if (identity is null || !CanRunTargetUserResourceScopeTest()
+            || string.IsNullOrWhiteSpace(authTestResource) || string.IsNullOrWhiteSpace(authTestScope))
             return Task.CompletedTask;
 
         var request = new TestPermissionForUserRequestDto
@@ -956,7 +977,7 @@ public partial class AuthorizationManagement
                 "api/KeycloakUserAccessManagement/users/search",
                 () => AuthorizationClient.SearchUsersAsync(query, cancellationToken: cancellationToken));
 
-            var options = response.Items
+            return response.Items
                 .Select(item => new UserIdentityOption
                 {
                     Id = item.Id,
@@ -965,17 +986,6 @@ public partial class AuthorizationManagement
                     Email = item.Email
                 })
                 .ToArray();
-
-            if (options.Length > 0)
-                return options;
-
-            return
-            [
-                new UserIdentityOption
-                {
-                    Username = query.Trim()
-                }
-            ];
         }
         catch (AuthorizationRequestException ex) when (ex.Error.Status is 400 or 404)
         {
@@ -1031,12 +1041,14 @@ public partial class AuthorizationManagement
 
     private async Task ApplySelectedRolesAsync()
     {
-        if (selectedUserAccessRoles.Count == 0)
+        if (!CanManageAuthorization || selectedUserAccessRoles.Count == 0
+            || selectedUserAccessRoles.Any(selected => !rolePermissionRoles.Any(role => string.Equals(role.Name, selected.Name, StringComparison.Ordinal))))
             return;
 
         var identity = TryBuildIdentity();
         if (identity is null)
             return;
+        var version = scopeVersion;
 
         var assignedSelectedRoles = selectedUserAccessRoles
             .Where(role => role.IsAssigned)
@@ -1091,6 +1103,9 @@ public partial class AuthorizationManagement
             applyUnassignAction = selection.ApplyUnassign;
         }
 
+        if (version != scopeVersion || !CanManageAuthorization)
+            return;
+
         var rolesToAssign = applyAssignAction ? unassignedSelectedRoles : [];
         var rolesToUnassign = applyUnassignAction ? assignedSelectedRoles : [];
 
@@ -1107,6 +1122,8 @@ public partial class AuthorizationManagement
         {
             foreach (var role in rolesToAssign)
             {
+                if (version != scopeVersion || !CanManageAuthorization)
+                    return;
                 await ExecuteAsync(
                     "api/KeycloakUserAccessManagement/users/roles/assign",
                     () => AuthorizationClient.AssignUserRoleAsync(new AssignUserRoleDto
@@ -1119,6 +1136,8 @@ public partial class AuthorizationManagement
 
             foreach (var role in rolesToUnassign)
             {
+                if (version != scopeVersion || !CanManageAuthorization)
+                    return;
                 await ExecuteAsync(
                     "api/KeycloakUserAccessManagement/users/roles/unassign",
                     () => AuthorizationClient.UnassignUserRoleAsync(new UnassignUserRoleDto
@@ -1137,7 +1156,7 @@ public partial class AuthorizationManagement
 
             ResetUserAccessSelections();
             Snackbar.Add(string.Join(" | ", successMessages), Severity.Success);
-            await LoadAssignedAccessAsync(cancellationToken: default);
+            await ReloadRolePermissionDataAsync();
         }
         catch (AuthorizationRequestException ex)
         {
@@ -1183,10 +1202,6 @@ public partial class AuthorizationManagement
 
         try
         {
-            var allRolesTask = ExecuteAsync<IReadOnlyList<KeycloakRoleDto>>(
-                "api/KeycloakAuthorizationManagement/roles",
-                () => AuthorizationClient.GetRolesAsync());
-
             Task<IReadOnlyList<KeycloakRoleDto>> rolesTask;
             Task<IReadOnlyList<EffectiveKeycloakPermissionDto>> permissionsTask;
 
@@ -1211,15 +1226,19 @@ public partial class AuthorizationManagement
                     () => AuthorizationClient.GetUserEffectivePermissionsByUsernameAsync(identity.Value.Username!, linkedToken));
             }
 
-            await Task.WhenAll(rolesTask, permissionsTask, allRolesTask);
+            await Task.WhenAll(rolesTask, permissionsTask);
+            linkedToken.ThrowIfCancellationRequested();
 
             assignedRoles = rolesTask.Result;
             effectivePermissions = permissionsTask.Result;
             SyncSelectionsWithAssignedAccess();
-            BuildUserRoleAssignmentRows(allRolesTask.Result);
+            BuildUserRoleAssignmentRows(rolePermissionRoles);
             BuildUserPermissionAssignmentRows(effectivePermissions);
         }
         catch (OperationCanceledException)
+        {
+        }
+        catch (AuthorizationRequestException) when (linkedToken.IsCancellationRequested)
         {
         }
         catch (AuthorizationRequestException ex)
@@ -1228,7 +1247,7 @@ public partial class AuthorizationManagement
             userAccessError = BuildUserAccessReadErrorMessage(ex.Error);
             Snackbar.Add(userAccessError, Severity.Error);
         }
-        catch
+        catch (Exception) when (!linkedToken.IsCancellationRequested)
         {
             ClearAssignedAccessState();
             userAccessError = LanguageService.T("AuthorizationManagement.Errors.Generic");
@@ -1405,6 +1424,27 @@ public partial class AuthorizationManagement
 
     private void RefreshPage() => _ = InvokeAsync(StateHasChanged);
 
+    private void OnCurrentUserChanged() => _ = InvokeAsync(async () =>
+    {
+        assignedAccessCts.Cancel();
+        ClearAssignedAccessState();
+        rolePermissionRoles = [];
+        rolePermissionAllPermissions = [];
+        rolePermissionRows = [];
+        selectedRolePermissionName = null;
+        ResetRolePermissionSelections();
+        ClearTargetUserAuthTestInputs();
+        ClearAuthTestResults();
+        inviteIdentityVersion++;
+        tenantInvite = null;
+        inviteError = null;
+        inviteExpirationDays = null;
+        scopeVersion++;
+        await InvokeAsync(StateHasChanged);
+        if (CanManageAuthorization)
+            await ReloadRolePermissionDataAsync();
+    });
+
     /// <inheritdoc />
     public void Dispose()
     {
@@ -1413,11 +1453,19 @@ public partial class AuthorizationManagement
 
         disposed = true;
         LanguageService.OnChange -= RefreshPage;
-        CurrentUser.OnChange -= RefreshPage;
+        CurrentUser.OnChange -= OnCurrentUserChanged;
         ApiErrors.ExceptionCaptured -= CaptureApiErrorAsync;
+        scopeVersion++;
+        inviteIdentityVersion++;
         assignedAccessCts.Cancel();
         assignedAccessCts.Dispose();
         GC.SuppressFinalize(this);
+    }
+
+    private sealed class TenantInviteResponse
+    {
+        public string Code { get; set; } = string.Empty;
+        public DateTimeOffset ExpiresAt { get; set; }
     }
 
     private sealed class UserPermissionAssignmentRow
