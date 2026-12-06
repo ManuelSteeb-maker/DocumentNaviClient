@@ -10,6 +10,7 @@
 @using DocumentNavi.Models.Administration.Authorization
 @attribute [Menu("Nav.AuthorizationManagement", Icon = Icons.Material.Filled.AdminPanelSettings, Order = 50, GroupOrder = 40)]
 @attribute [Authorize]
+@inject Razor.Services.ServerDevModeService ServerDevMode
 @inherits Base
 @implements IDisposable
 
@@ -19,6 +20,10 @@
 @if (!CanManageAuthorization)
 {
 	<MudAlert Severity="Severity.Error">@LanguageService.T("AuthorizationManagement.AuthorizationDenied")</MudAlert>
+}
+else if (ServerDevMode.IsServerDevMode)
+{
+    <MudAlert Severity="Severity.Error">@LanguageService.T("AuthorizationManagement.AuthenticationDisabled")</MudAlert>
 }
 else
 {

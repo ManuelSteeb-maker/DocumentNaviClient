@@ -76,6 +76,10 @@ public partial class AuthorizationManagement
     /// <inheritdoc />
     protected override void OnInitialized()
     {
+        if (ServerDevMode.IsServerDevMode)
+        {
+            return;
+        }
 
         LanguageService.OnChange += RefreshPage;
         CurrentUser.OnChange += OnCurrentUserChanged;
@@ -85,8 +89,8 @@ public partial class AuthorizationManagement
     /// <inheritdoc />
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender || !CanManageAuthorization)
-            return;
+        if (!firstRender || !CanManageAuthorization || ServerDevMode.IsServerDevMode)
+            return; 
 
         await ReloadRolePermissionDataAsync();
     }
