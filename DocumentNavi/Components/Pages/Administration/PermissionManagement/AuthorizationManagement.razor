@@ -6,9 +6,11 @@
 @using Razor.Components.GenericCrud
 @using Razor.Components.GenericGrid
 @using Razor.Components.Permission
+@using Razor.Components.Shared
 @using DocumentNavi.Models.Administration.Authorization
 @attribute [Menu("Nav.AuthorizationManagement", Icon = Icons.Material.Filled.AdminPanelSettings, Order = 50, GroupOrder = 40)]
-@attribute [Authorize(Roles = "admin")]
+@attribute [Authorize]
+@inject Razor.Services.ServerDevModeService ServerDevMode
 @inherits Base
 @implements IDisposable
 
@@ -18,6 +20,10 @@
 @if (!CanManageAuthorization)
 {
 	<MudAlert Severity="Severity.Error">@LanguageService.T("AuthorizationManagement.AuthorizationDenied")</MudAlert>
+}
+else if (ServerDevMode.IsServerDevMode)
+{
+    <MudAlert Severity="Severity.Error">@LanguageService.T("AuthorizationManagement.AuthenticationDisabled")</MudAlert>
 }
 else
 {
@@ -30,16 +36,18 @@ else
 				}
 
 				<MudPaper Class="pa-4">
-					<AuthorizationTargetIdentitySelector Username="@accessUsername"
-											 UsernameChanged="OnUsernameChanged"
-											 UserIdText="@accessUserIdText"
-											 UserIdTextChanged="OnUserIdChanged"
-											 Disabled="@isUserAccessBusy"
-											 IsValid="@isIdentityValid"
-											 IsValidChanged="OnIdentityValidChanged"
-											 ValidationMessage="@identityValidationMessage"
-											 ValidationMessageChanged="OnValidationMessageChanged"
-											 SearchFunc="SearchUsersAsync" />
+					<UserIdentitySelector Mode="@accessIdentityMode"
+									  ModeChanged="OnAccessIdentityModeChanged"
+									  Username="@accessUsername"
+									  UsernameChanged="OnUsernameChanged"
+									  UserIdText="@accessUserIdText"
+									  UserIdTextChanged="OnUserIdChanged"
+									  Disabled="@isUserAccessBusy"
+									  IsValidChanged="OnIdentityValidChanged"
+									  ValidationMessageChanged="OnValidationMessageChanged"
+									  SearchFunc="SearchUsersAsync"
+									  LoadOnSelectionOnly="true"
+									  OnUserSelected="OnAccessUserSelectedAsync" />
 				</MudPaper>
 
 				<MudGrid>
@@ -60,7 +68,7 @@ else
 									<MudStack Row="true" Spacing="2" Justify="Justify.FlexStart" Style="width:100%;">
 										<MudButton Variant="Variant.Filled"
 												   Color="@GetRoleActionButtonColor()"
-												   Disabled="@(isUserAccessBusy || !isIdentityValid || selectedUserAccessRoles.Count == 0)"
+												   Disabled="@(isUserAccessBusy || isAssignedAccessBusy || isRolePermissionBusy || !isIdentityValid || selectedUserAccessRoles.Count == 0)"
 												   OnClick="ApplySelectedRolesAsync">@GetRoleActionButtonLabel()</MudButton>
 									</MudStack>
 								</ToolbarContent>
@@ -90,6 +98,33 @@ else
 			</MudStack>
 		</MudTabPanel>
 
+		<MudTabPanel Text="@LanguageService.T("AuthorizationManagement.Tabs.TenantInvite")">
+			<MudStack Spacing="2" Class="pa-4">
+				<MudText Typo="Typo.body2">@LanguageService.T("AuthorizationManagement.TenantInvite.OwnerOnly")</MudText>
+				@if (!string.IsNullOrWhiteSpace(inviteError))
+				{
+					<MudAlert Severity="Severity.Error">@inviteError</MudAlert>
+				}
+				<MudNumericField T="int?"
+								 @bind-Value="inviteExpirationDays"
+								 Label="@LanguageService.T("AuthorizationManagement.TenantInvite.ExpirationDays")"
+								 HelperText="@LanguageService.T("AuthorizationManagement.TenantInvite.DefaultExpiration")"
+								 Min="1"
+								 Disabled="@isInviteBusy" />
+				<MudButton Variant="Variant.Filled" Color="Color.Primary"
+						   Disabled="@(isInviteBusy || inviteExpirationDays is <= 0)"
+						   OnClick="CreateTenantInviteAsync">@LanguageService.T("AuthorizationManagement.TenantInvite.Create")</MudButton>
+				@if (tenantInvite is not null)
+				{
+					<MudTextField T="string" Value="@tenantInvite.Code" ReadOnly="true"
+								  Label="@LanguageService.T("AuthorizationManagement.TenantInvite.Code")" />
+					<MudText Typo="Typo.body2">@LanguageService.T("AuthorizationManagement.TenantInvite.ExpiresAt"): @tenantInvite.ExpiresAt.ToLocalTime().ToString("g")</MudText>
+				}
+			</MudStack>
+		</MudTabPanel>
+
+		@if (CanManageRoles)
+		{
 		<MudTabPanel Text="@LanguageService.T("AuthorizationManagement.Tabs.RolePermissions")">
 			<MudStack Spacing="2">
 				@if (!string.IsNullOrWhiteSpace(rolePermissionError))
@@ -149,7 +184,10 @@ else
 				}
 			</MudStack>
 		</MudTabPanel>
+		}
 
+		@if (CanManageRoles)
+		{
 		<MudTabPanel Text="@LanguageService.T("AuthorizationManagement.Tabs.AuthTests")">
 			<MudStack Spacing="2">
 				@if (!string.IsNullOrWhiteSpace(authTestError))
@@ -283,36 +321,18 @@ else
 				}
 			</MudStack>
 		</MudTabPanel>
+		}
 
+		@if (CanManageRoles)
+		{
 		<MudTabPanel Text="@LanguageService.T("AuthorizationManagement.Tabs.Roles")">
-			<CrudPage TGridItem="KeycloakRoleDto"
-					  TEditItem="KeycloakRoleDto"
-					  FilterEndpoint="api/KeycloakAuthorizationManagement/roles"
-					  GetEndpoint="api/KeycloakAuthorizationManagement/roles"
-					  SaveEndpoint="api/KeycloakAuthorizationManagement/roles"
-					  DeleteEndpoint="api/KeycloakAuthorizationManagement/roles/{id}"
-					  ListTitle="@string.Empty"
-					  CreateTitle="@LanguageService.T("AuthorizationManagement.Roles.Create")"
-					  EditTitle="@LanguageService.T("AuthorizationManagement.Roles.Create")"
-					  EnableCreateAction="false"
-					  EnableEditAction="false"
-					  EnableDeleteAction="false" />
+			<InlineCollectionGrid TItem="KeycloakRoleDto" Items="rolePermissionRoles" EnableFilterRow="true" AllowFilterRowToggle="true" />
 		</MudTabPanel>
 
 		<MudTabPanel Text="@LanguageService.T("AuthorizationManagement.Tabs.Permissions")">
-			<CrudPage TGridItem="KeycloakPermissionDto"
-					  TEditItem="KeycloakPermissionDto"
-					  FilterEndpoint="api/KeycloakAuthorizationManagement/permissions"
-					  GetEndpoint="api/KeycloakAuthorizationManagement/permissions"
-					  SaveEndpoint="api/KeycloakAuthorizationManagement/permissions"
-					  DeleteEndpoint="api/KeycloakAuthorizationManagement/permissions/{id}"
-					  ListTitle="@string.Empty"
-					  CreateTitle="@LanguageService.T("AuthorizationManagement.Permissions.Create")"
-					  EditTitle="@LanguageService.T("AuthorizationManagement.Permissions.Create")"
-					  EnableCreateAction="false"
-					  EnableEditAction="false"
-					  EnableDeleteAction="false" />
+			<InlineCollectionGrid TItem="KeycloakPermissionDto" Items="rolePermissionAllPermissions" EnableFilterRow="true" AllowFilterRowToggle="true" />
 		</MudTabPanel>
+		}
 	</MudTabs>
 }
 

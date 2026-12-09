@@ -10,10 +10,10 @@ namespace RazorApp.Components.Tests.DocumentNavi.Components.Pages.Administration
 public sealed class AuthorizationManagementRazorTests
 {
     /// <summary>
-    /// Verifies the page route and admin authorization requirements.
+    /// Verifies the page requires authentication without requiring the admin role.
     /// </summary>
     [Fact]
-    public void Page_HasExpectedRoute_AndAuthorizeRole()
+    public void Page_HasExpectedRoute_AndRequiresAuthentication()
     {
         var pageType = typeof(global::DocumentNavi.Components.Pages.Administration.PermissionManagement.AuthorizationManagement);
 
@@ -23,7 +23,8 @@ public sealed class AuthorizationManagementRazorTests
         Assert.NotNull(route);
         Assert.Equal("/administration/authorization-management", route!.Template);
         Assert.NotNull(authorize);
-        Assert.Equal("admin", authorize!.Roles);
+        Assert.Null(authorize!.Roles);
+        Assert.Null(authorize.Policy);
     }
 
     /// <summary>

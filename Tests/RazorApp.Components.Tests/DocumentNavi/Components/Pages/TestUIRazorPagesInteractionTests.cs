@@ -23,6 +23,8 @@ public class DocumentNaviRazorPagesInteractionTests
             || content.Contains("MudButton", StringComparison.Ordinal)
             || content.Contains("<button", StringComparison.OrdinalIgnoreCase)
             || content.Contains("<a ", StringComparison.OrdinalIgnoreCase)
+            || content.Contains("RegistrationForm", StringComparison.Ordinal)
+            || content.Contains("<LoginForm", StringComparison.Ordinal)
             || content.Contains("MudTabs", StringComparison.Ordinal)
             || content.Contains("MudExpansionPanel", StringComparison.Ordinal)
             || content.Contains("GenericGrid", StringComparison.Ordinal)
@@ -53,7 +55,7 @@ public class DocumentNaviRazorPagesInteractionTests
         { "DocumentNavi/Components/Pages/About.razor", true },
         { "DocumentNavi/Components/Pages/Administration/Admin.razor", false },
         { "DocumentNavi/Components/Pages/Contact.razor", true },
-        { "DocumentNavi/Components/Pages/Crm/Customer.razor", true },
+        { "DocumentNavi/Components/Pages/Crm/Contact.razor", true },
         { "DocumentNavi/Components/Pages/Error.razor", false },
         { "DocumentNavi/Components/Pages/Faq.razor", true },
         { "DocumentNavi/Components/Pages/Home.razor", true },
@@ -74,8 +76,6 @@ public class DocumentNaviRazorPagesInteractionTests
         { typeof(global::DocumentNavi.Components.Pages.About), "OpenLightbox" },
         { typeof(global::DocumentNavi.Components.Pages.About), "CloseLightbox" },
         { typeof(global::DocumentNavi.Components.Pages.Contact), "HandleSubmit" },
-        { typeof(global::DocumentNavi.Components.Pages.Login), "HandleLogin" },
-        { typeof(global::DocumentNavi.Components.Pages.Register), "HandleRegister" },
         { typeof(global::DocumentNavi.Components.Pages.Masterdata.Translation.MissingLocalizationAdmin), "CreateMissingTranslationAsync" },
         { typeof(global::DocumentNavi.Components.Pages.Masterdata.Translation.MissingLocalizationAdmin), "OpenDialog" },
     };

@@ -85,6 +85,9 @@ else
                                                     <MudButton Variant="Variant.Text" OnClick="@OpenChecksDialogAsync">@LanguageService.T("Documents.Review.Checks")</MudButton>
                                                     <MudButton Variant="Variant.Text" OnClick="@OpenComparisonDialogAsync">@LanguageService.T("Documents.Review.Comparison")</MudButton>
                                                     <MudButton Variant="Variant.Text" OnClick="@OpenHistoryDialogAsync">@LanguageService.T("Documents.Review.History")</MudButton>
+                                                    <MudButton Variant="Variant.Text" OnClick="@LoadGraphQlReviewAsync" Disabled="@(graphQlLoading || loading)">
+                                                        @LanguageService.T("Documents.Review.GraphQl.Load")
+                                                    </MudButton>
                                                 </MudStack>
                                             </MudPaper>
                                         </MudPopover>
@@ -225,6 +228,30 @@ else
                         <MudAlert Severity="Severity.Info" Dense="true">@LanguageService.T("Documents.Workspace.CapabilityUnavailable")</MudAlert>
                     }
                 </MudStack>
+
+                @if (graphQlLoading)
+                {
+                    <MudProgressLinear Indeterminate="true" aria-label="@LanguageService.T("Documents.Review.GraphQl.Loading")" />
+                }
+                @if (graphQlError is not null)
+                {
+                    <MudAlert Severity="Severity.Error" Dense="true">@graphQlError</MudAlert>
+                }
+                @if (graphQlReviewLoaded)
+                {
+                    <MudExpansionPanels Elevation="0" Outlined="true" Dense="true">
+                        <MudExpansionPanel Text="@LanguageService.T("Documents.Review.GraphQl.Result")">
+                            @if (graphQlReview is { } review)
+                            {
+                                <pre>@JsonSerializer.Serialize(review, new JsonSerializerOptions { WriteIndented = true })</pre>
+                            }
+                            else
+                            {
+                                <MudText>@LanguageService.T("Documents.Review.GraphQl.NoReview")</MudText>
+                            }
+                        </MudExpansionPanel>
+                    </MudExpansionPanels>
+                }
 
                 @if (EffectiveSourceMode == ReviewEvidenceSourceMode.OriginalDocument)
                 {

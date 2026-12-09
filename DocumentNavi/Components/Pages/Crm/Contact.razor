@@ -1,0 +1,110 @@
+@page "/crm/contacts"
+@using Razor.Components.GenericCrud
+@using Razor.Components.Common
+@using DocumentNavi.Models.Crm.Contact
+@using Microsoft.AspNetCore.Authorization
+@attribute [Menu("Nav.Contact", Icon = Icons.Material.Filled.Person, Order = 20, GroupOrder = 20)]
+@attribute [Authorize(Roles = "admin")]
+@inherits Base
+<CrudPage TGridItem="ReadContactDto"
+          TEditItem="ContactEditModel"
+          FilterEndpoint="api/Contact"
+          GetEndpoint="api/Contact"
+          SaveEndpoint="api/Contact"
+          DeleteEndpoint="api/Contact"
+          ListTitle="@ListTitle"
+          CreateButtonLabel="@CreateButtonLabel"
+          CreateTitle="@CreateTitle"
+          EditTitle="@EditTitle"
+          EnableColumnReordering="true"
+          EnableColumnResizing="true"
+          EnableRowExpansion="true"
+		  EnableDeleteAction="true"
+		  EnableEditAction="true"
+          EnableCreateAction="true"
+          SingleRowOpen="true"
+          
+          RowDetailLoadMode="GridRowDetailLoadMode.OnDemand" 
+          RowDetailTabs="@DetailTabs"
+          EditCollectionSections="@EditSections"/>
+
+@code {
+    private RenderFragment<ReadContactDto> OrdersTemplate => contact =>
+
+        @<InlineCollectionGrid 
+        TItem="ReadContactAddressDto" 
+        UseCqrsGet="true"
+        CqrsApiEndpoint="@($"/api/ContactAddressesCqrs/contact/{contact.Id}")" 
+        AllowFilterRowToggle="false"
+        EnableFilterRow="false" 
+        CqrsResponseShape="CqrsResponseShape.List"/>;
+
+    private RenderFragment<ReadContactDto> AddressesTemplate => contact =>
+        @<MudText Typo="Typo.h4">Contact: @contact.FamilyName - @contact.Description</MudText>;
+
+    private IReadOnlyCollection<GenericEditCollectionSection<ContactEditModel>> EditSections =>
+    [
+        new()
+        {
+            Key = "addresses-simple",
+            Title = "Crm.Contact.Chip.Addresses",
+            IsExpandedByDefault = true,
+            IsVisible = contact => contact.Id > Guid.Empty,
+            ContentTemplate = contact =>
+                @<GenericChildCrudSection
+                TParent="ContactEditModel"
+                            TGridItem="ReadContactAddressDto"
+                            TEditItem="EditContactAddressModel"
+                            ParentItem="@contact"
+                            ParentKeySelector="c => c.Id"
+                            Mode="GenericChildCrudSectionMode.Simple"
+                            SimpleEditMode="GenericChildCrudSimpleEditMode.Inline"
+						    AllowSimpleFilterRowToggle="true"
+                            ActiveInlineRowBackgroundColor="#FACDCD"
+                            UseCqrsGetWithFilter="true"
+                            CqrsFilterEndpoint="/api/ContactAddressesCqrs/contactAddressesFilter"
+                            GetEndpoint="/api/ContactAddresses"
+                            SaveEndpoint="/api/ContactAddresses"
+                            DeleteEndpoint="/api/ContactAddresses"
+                            ChildParentKeyPropertyName="ContactId"
+                            ChildParentFilterColumnName="ContactId"
+                            ListTitle="Addresses"
+                            CreateTitle="Create Address"
+                            EditTitle="Edit Address"
+                            CreateButtonLabel="Add Address"
+                            EnableColumnResizing="true"/>
+        },
+
+        new()
+        {
+            Key = "some_other_stuff",
+            Title = "Some other stuff",
+            IsExpandedByDefault = true,
+            IsVisible = contact => contact.Id > Guid.Empty,
+            ContentTemplate = contact =>
+                @<GenericChildCrudSection
+                TParent="ContactEditModel"
+                            TGridItem="ReadContactAddressDto"
+                            TEditItem="EditContactAddressModel"
+                            ParentItem="@contact"
+                            ParentKeySelector="c => c.Id"
+                            ChildParentKeyPropertyName="ContactId"
+                            ChildParentFilterColumnName="ContactId"
+                            UseCqrsGetWithFilter="true"
+                            CqrsFilterEndpoint="/api/ContactAddressesCqrs/contactAddressesFilter"
+                            GetEndpoint="/api/ContactAddresses"
+                            SaveEndpoint="/api/ContactAddresses"
+                            DeleteEndpoint="/api/ContactAddresses"
+                            ListTitle="Addresses"
+                            CreateTitle="Create Address"
+                            EditTitle="Edit Address"
+                            CreateButtonLabel="Add Address"
+                            EnableEditAction="true"
+                            EnableCreateAction="true"
+                            EnableDeleteAction="true"
+                            DropdownFilters="@AddressDropdownFilters"
+                            Mode="GenericChildCrudSectionMode.Simple"
+                            SimpleEditMode="GenericChildCrudSimpleEditMode.Inline"/>
+        },
+    ];
+}

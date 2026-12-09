@@ -1,67 +1,69 @@
 @page "/"
 @using Razor.Components.Common
+@using Razor.Components.Shared
 @using Microsoft.AspNetCore.Authorization
 @attribute [Menu("Nav.Home", Order = 1)]
 @attribute [AllowAnonymous]
 @inherits Base
 
-<PageTitle>@LanguageService.T("Home.Title")</PageTitle>
+<PageTitle>DocumentNavi</PageTitle>
 
-<section class="lily-hero">
-    <div class="lily-hero-overlay">
-        <h1>@LanguageService.T("Home.Hero.Title")</h1>
-        <p class="lily-hero-subtitle">@LanguageService.T("Home.Hero.Subtitle")</p>
-        <MudButton Href="/massages" Variant="Variant.Filled" Color="Color.Primary" Class="lily-cta-btn lily-mud-button">@LanguageService.T("Home.Hero.CTA")</MudButton>
-    </div>
-</section>
+<div class="lily-home">
+    <section class="lily-home-intro">
+        <span class="lily-home-eyebrow">DocumentNavi</span>
+        <h1>@LanguageService.T("Home.DocumentNavi.Title")</h1>
+        <p>@LanguageService.T("Home.DocumentNavi.Description")</p>
+    </section>
 
-<section class="lily-section">
-    <h2>@LanguageService.T("Home.Section.Title")</h2>
-    <div class="lily-cards">
-        <div class="lily-card">
-            <div class="lily-card-icon">🧘</div>
-            <div class="lily-card-body">
-                <h3>@LanguageService.T("Home.Card1.Title")</h3>
-                <p>@LanguageService.T("Home.Card1.Text")</p>
-            </div>
+    <section class="lily-home-actions" aria-labelledby="lily-home-actions-title">
+        <h2 id="lily-home-actions-title">@LanguageService.T("Home.DocumentNavi.Actions")</h2>
+        <div class="lily-home-grid">
+            @if (CurrentUser.IsAuthenticated)
+            {
+                @if (CurrentUser.HasRole("admin"))
+                {
+                    <a class="lily-home-card" href="/crm/documents">
+                        <span class="lily-home-card-icon" aria-hidden="true"><MudIcon Icon="@Icons.Material.Filled.Description" /></span>
+                        <span class="lily-home-card-title">@LanguageService.T("Nav.Documents")</span>
+                        <span class="lily-home-card-description">@LanguageService.T("Home.DocumentNavi.Documents.Description")</span>
+                        <span class="lily-home-card-arrow" aria-hidden="true"><MudIcon Icon="@Icons.Material.Filled.ArrowForward" /></span>
+                    </a>
+                }
+                <ComponentAuthorize HasPermission="@(CurrentUser.HasRole("admin") ? "" : "DocumentReview")">
+                    <a class="lily-home-card" href="/crm/documents/review">
+                        <span class="lily-home-card-icon" aria-hidden="true"><MudIcon Icon="@Icons.Material.Filled.FactCheck" /></span>
+                        <span class="lily-home-card-title">@LanguageService.T("Nav.DocumentReview")</span>
+                        <span class="lily-home-card-description">@LanguageService.T("Home.DocumentNavi.Review.Description")</span>
+                        <span class="lily-home-card-arrow" aria-hidden="true"><MudIcon Icon="@Icons.Material.Filled.ArrowForward" /></span>
+                    </a>
+                </ComponentAuthorize>
+            }
+            else
+            {
+                <a class="lily-home-card" href="/login">
+                    <span class="lily-home-card-icon" aria-hidden="true"><MudIcon Icon="@Icons.Material.Filled.Login" /></span>
+                    <span class="lily-home-card-title">@LanguageService.T("Nav.Login")</span>
+                    <span class="lily-home-card-arrow" aria-hidden="true"><MudIcon Icon="@Icons.Material.Filled.ArrowForward" /></span>
+                </a>
+            }
         </div>
-        <div class="lily-card">
-            <div class="lily-card-icon">🌿</div>
-            <div class="lily-card-body">
-                <h3>@LanguageService.T("Home.Card2.Title")</h3>
-                <p>@LanguageService.T("Home.Card2.Text")</p>
-            </div>
-        </div>
-        <div class="lily-card">
-            <div class="lily-card-icon">💆</div>
-            <div class="lily-card-body">
-                <h3>@LanguageService.T("Home.Card3.Title")</h3>
-                <p>@LanguageService.T("Home.Card3.Text")</p>
-            </div>
-        </div>
-    </div>
-</section>
+    </section>
+</div>
 
-<section class="lily-section lily-section-alt">
-    <h2>@LanguageService.T("Home.Popular.Title")</h2>
-    <div class="lily-highlights">
-        <div class="lily-highlight">
-            <span class="lily-highlight-icon">🔥</span>
-            <h4>@LanguageService.T("Home.Popular.HotStone")</h4>
-            <p>@LanguageService.T("Home.Popular.HotStone.Desc")</p>
-        </div>
-        <div class="lily-highlight">
-            <span class="lily-highlight-icon">🐉</span>
-            <h4>@LanguageService.T("Home.Popular.Chinese")</h4>
-            <p>@LanguageService.T("Home.Popular.Chinese.Desc")</p>
-        </div>
-        <div class="lily-highlight">
-            <span class="lily-highlight-icon">🦶</span>
-            <h4>@LanguageService.T("Home.Popular.Foot")</h4>
-            <p>@LanguageService.T("Home.Popular.Foot.Desc")</p>
-        </div>
-    </div>
-    <div style="text-align:center; margin-top:2rem;">
-        <MudButton Href="/massages" Variant="Variant.Outlined" Color="Color.Primary" Class="lily-mud-button lily-mud-button-secondary">@LanguageService.T("Home.Popular.ViewAll")</MudButton>
-    </div>
-</section>
+@code {
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        CurrentUser.OnChange += RefreshUser;
+    }
+
+    private void RefreshUser() => _ = InvokeAsync(StateHasChanged);
+
+    /// <inheritdoc />
+    protected override void OnDispose()
+    {
+        CurrentUser.OnChange -= RefreshUser;
+        base.OnDispose();
+    }
+}

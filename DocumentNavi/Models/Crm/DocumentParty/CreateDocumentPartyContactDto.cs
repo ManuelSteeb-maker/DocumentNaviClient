@@ -1,7 +1,7 @@
 namespace DocumentNavi.Models.Crm;
 
-/// <summary>Request payload used to create a new customer from a party proposal.</summary>
-public sealed class CreateDocumentPartyCustomerDto
+/// <summary>Request payload used to create a new contact from a party proposal.</summary>
+public sealed class CreateDocumentPartyContactDto
 {
     /// <summary>Candidate identity from the proposal to accept.</summary>
     public Guid CandidateId { get; set; }
@@ -9,22 +9,22 @@ public sealed class CreateDocumentPartyCustomerDto
     /// <summary>Extraction row version from the latest party match payload.</summary>
     public string RowVersion { get; set; } = string.Empty;
 
-    /// <summary>Optional customer number assigned by reviewer.</summary>
-    public int? CustomerNumber { get; set; }
+    /// <summary>Optional contact number assigned by reviewer.</summary>
+    public int? ContactNumber { get; set; }
 
-    /// <summary>Customer title.</summary>
+    /// <summary>Contact title.</summary>
     public string Title { get; set; } = string.Empty;
 
-    /// <summary>Customer family name.</summary>
+    /// <summary>Contact family name.</summary>
     public string FamilyName { get; set; } = string.Empty;
 
-    /// <summary>Customer given name.</summary>
+    /// <summary>Contact given name.</summary>
     public string GivenName { get; set; } = string.Empty;
 
     /// <summary>Optional company name.</summary>
     public string? CompanyName { get; set; }
 
-    /// <summary>Reviewer-provided customer description.</summary>
+    /// <summary>Reviewer-provided contact description.</summary>
     public string Description { get; set; } = string.Empty;
 
     /// <summary>Optional paymode identity.</summary>

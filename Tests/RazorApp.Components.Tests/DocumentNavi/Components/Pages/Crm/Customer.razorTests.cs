@@ -3,14 +3,14 @@ using Razor.Components.GenericGrid;
 using System.Collections;
 using System.Reflection;
 using DocumentNavi.Components.Pages.Crm;
-using DocumentNavi.Models.Crm.Customer;
+using DocumentNavi.Models.Crm.Contact;
 
 namespace RazorApp.Components.Tests.DocumentNavi.Components.Pages.Crm;
 
 /// <summary>
-/// Tests for <see cref="Customer"/> component code-behind.
+/// Tests for <see cref="Contact"/> component code-behind.
 /// </summary>
-public class CustomerRazorTests
+public class ContactRazorTests
 {
     private const BindingFlags InstanceNonPublic = BindingFlags.Instance | BindingFlags.NonPublic;
 
@@ -20,23 +20,9 @@ public class CustomerRazorTests
     [Fact]
     public void Constructor_WhenInvoked_DoesNotThrow()
     {
-        var ex = Record.Exception(() => new Customer());
+        var ex = Record.Exception(() => new Contact());
 
         Assert.Null(ex);
-    }
-
-    /// <summary>
-    /// Verifies default state of dropdown filters.
-    /// </summary>
-    [Fact]
-    public void Constructor_InitializesDropdownFiltersAsEmptyCollection()
-    {
-        var sut = new Customer();
-
-        var value = GetPrivateField<IEnumerable>(sut, "DropdownFilters");
-
-        Assert.NotNull(value);
-        Assert.Empty(value!);
     }
 
     /// <summary>
@@ -45,7 +31,7 @@ public class CustomerRazorTests
     [Fact]
     public void Constructor_InitializesAddressDropdownFiltersAsEmptyCollection()
     {
-        var sut = new Customer();
+        var sut = new Contact();
 
         var value = GetPrivateField<IEnumerable>(sut, "AddressDropdownFilters");
 
@@ -59,7 +45,7 @@ public class CustomerRazorTests
     [Fact]
     public void Constructor_InitializesDetailTabsAsEmptyCollection()
     {
-        var sut = new Customer();
+        var sut = new Contact();
 
         var value = GetPrivateField<IEnumerable>(sut, "DetailTabs");
 
@@ -68,15 +54,15 @@ public class CustomerRazorTests
     }
 
     /// <summary>
-    /// Verifies declared field type for customer detail tabs.
+    /// Verifies declared field type for contact detail tabs.
     /// </summary>
     [Fact]
     public void DetailTabsField_HasExpectedType()
     {
-        var field = typeof(Customer).GetField("DetailTabs", InstanceNonPublic);
+        var field = typeof(Contact).GetField("DetailTabs", InstanceNonPublic);
 
         Assert.NotNull(field);
-        Assert.Equal(typeof(IReadOnlyCollection<GridDetailTab<ExtendedCustomerDto>>), field!.FieldType);
+        Assert.Equal(typeof(IReadOnlyCollection<GridDetailTab<ReadContactDto>>), field!.FieldType);
     }
 
     /// <summary>
@@ -85,8 +71,8 @@ public class CustomerRazorTests
     [Fact]
     public void EditSections_WhenRead_ReturnsTwoExpectedKeys()
     {
-        var sut = new Customer();
-        var property = typeof(Customer).GetProperty("EditSections", InstanceNonPublic);
+        var sut = new Contact();
+        var property = typeof(Contact).GetProperty("EditSections", InstanceNonPublic);
 
         Assert.NotNull(property);
 
@@ -109,9 +95,9 @@ public class CustomerRazorTests
     /// Verifies each edit section visibility delegate for empty and non-empty ids.
     /// </summary>
     [Fact]
-    public void EditSections_IsVisible_EvaluatesExpectedForCustomerId()
+    public void EditSections_IsVisible_EvaluatesExpectedForContactId()
     {
-        var sut = new Customer();
+        var sut = new Contact();
         var sections = GetEditSections(sut);
 
         foreach (var section in sections)
@@ -121,8 +107,8 @@ public class CustomerRazorTests
             var isVisible = isVisibleProperty!.GetValue(section) as Delegate;
             Assert.NotNull(isVisible);
 
-            var emptyVisible = (bool)isVisible!.DynamicInvoke(new CustomerEditModel { Id = Guid.Empty })!;
-            var idVisible = (bool)isVisible.DynamicInvoke(new CustomerEditModel { Id = Guid.NewGuid() })!;
+            var emptyVisible = (bool)isVisible!.DynamicInvoke(new ContactEditModel { Id = Guid.Empty })!;
+            var idVisible = (bool)isVisible.DynamicInvoke(new ContactEditModel { Id = Guid.NewGuid() })!;
 
             Assert.False(emptyVisible);
             Assert.True(idVisible);
@@ -135,7 +121,7 @@ public class CustomerRazorTests
     [Fact]
     public void EditSections_ContentTemplate_ReturnsRenderFragment()
     {
-        var sut = new Customer();
+        var sut = new Contact();
         var sections = GetEditSections(sut);
 
         foreach (var section in sections)
@@ -145,20 +131,20 @@ public class CustomerRazorTests
             var contentTemplate = contentProperty!.GetValue(section) as Delegate;
             Assert.NotNull(contentTemplate);
 
-            var fragment = contentTemplate!.DynamicInvoke(new CustomerEditModel { Id = Guid.NewGuid() });
+            var fragment = contentTemplate!.DynamicInvoke(new ContactEditModel { Id = Guid.NewGuid() });
             Assert.NotNull(fragment);
             Assert.IsAssignableFrom<RenderFragment>(fragment);
         }
     }
 
     /// <summary>
-    /// Verifies row-detail templates return render fragments for a customer.
+    /// Verifies row-detail templates return render fragments for a contact.
     /// </summary>
     [Fact]
     public void RowDetailTemplates_ReturnRenderFragments()
     {
-        var sut = new Customer();
-        var customer = new ExtendedCustomerDto(
+        var sut = new Contact();
+        var contact = new ReadContactDto(
             Guid.NewGuid(),
             1,
             "Mr",
@@ -166,32 +152,30 @@ public class CustomerRazorTests
             "John",
             "Acme",
             "desc",
-            "cash",
-            10m,
             true);
 
-        var ordersTemplateProperty = typeof(Customer).GetProperty("OrdersTemplate", InstanceNonPublic);
-        var addressesTemplateProperty = typeof(Customer).GetProperty("AddressesTemplate", InstanceNonPublic);
+        var ordersTemplateProperty = typeof(Contact).GetProperty("OrdersTemplate", InstanceNonPublic);
+        var addressesTemplateProperty = typeof(Contact).GetProperty("AddressesTemplate", InstanceNonPublic);
 
         Assert.NotNull(ordersTemplateProperty);
         Assert.NotNull(addressesTemplateProperty);
 
-        var ordersTemplate = ordersTemplateProperty!.GetValue(sut) as RenderFragment<ExtendedCustomerDto>;
-        var addressesTemplate = addressesTemplateProperty!.GetValue(sut) as RenderFragment<ExtendedCustomerDto>;
+        var ordersTemplate = ordersTemplateProperty!.GetValue(sut) as RenderFragment<ReadContactDto>;
+        var addressesTemplate = addressesTemplateProperty!.GetValue(sut) as RenderFragment<ReadContactDto>;
 
         Assert.NotNull(ordersTemplate);
         Assert.NotNull(addressesTemplate);
 
-        var ordersFragment = ordersTemplate!(customer);
-        var addressesFragment = addressesTemplate!(customer);
+        var ordersFragment = ordersTemplate!(contact);
+        var addressesFragment = addressesTemplate!(contact);
 
         Assert.NotNull(ordersFragment);
         Assert.NotNull(addressesFragment);
     }
 
-    private static List<object> GetEditSections(Customer sut)
+    private static List<object> GetEditSections(Contact sut)
     {
-        var property = typeof(Customer).GetProperty("EditSections", InstanceNonPublic);
+        var property = typeof(Contact).GetProperty("EditSections", InstanceNonPublic);
         Assert.NotNull(property);
         var value = property!.GetValue(sut) as IEnumerable;
         Assert.NotNull(value);

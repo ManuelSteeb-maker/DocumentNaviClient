@@ -1,8 +1,6 @@
 @page "/login"
-@using Razor.Services
 @using Razor.Components.Common
-@inject Razor.Services.AuthenticationService Auth
-@inject IJSRuntime JS
+@using Razor.Components.Authentication
 @using Microsoft.AspNetCore.Authorization
 @attribute [Menu("Nav.Login", Order = 70)]
 @attribute [AllowAnonymous]
@@ -13,38 +11,9 @@
 <section class="lily-section">
     <h1>@LanguageService.T("Nav.Login")</h1>
     <div class="lily-auth-card">
-        <EditForm Model="model" OnValidSubmit="HandleLogin">
-            <DataAnnotationsValidator />
-            <div class="lily-form-group">
-                <MudTextField @bind-Value="model.UserName" Placeholder="@LanguageService.T("Auth.Username")" Variant="Variant.Outlined" FullWidth="true" Class="lily-input" />
-            </div>
-            <div class="lily-form-group">
-                <MudTextField @bind-Value="model.Password" Placeholder="@LanguageService.T("Auth.Password")" InputType="InputType.Password" Variant="Variant.Outlined" FullWidth="true" Class="lily-input" />
-            </div>
-            @if (!string.IsNullOrEmpty(message))
-            {
-                <div class="lily-success-message">@message</div>
-            }
-            <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" Class="lily-mud-button">@LanguageService.T("Auth.LoginBtn")</MudButton>
-        </EditForm>
+        @if (!CurrentUser.IsDevelopmentAuthentication)
+        {
+            <LoginForm />
+        }
     </div>
 </section>
-
-@code {
-    private Credentials model = new();
-    private string? message;
-
-    private async Task HandleLogin()
-    {
-        message = null;
-        var result = await Auth.LoginAsync(model);
-        if (result is null)
-        {
-            message = LanguageService.T("Auth.LoginFailed");
-            return;
-        }
-        // set current user (stores token + parses roles)
-        await CurrentUser.SetAuthenticatedAsync(result.ApiToken, result.KeycloakToken, model.UserName);
-        message = LanguageService.T("Auth.LoginSuccess");
-    }
-}

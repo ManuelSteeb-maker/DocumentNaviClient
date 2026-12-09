@@ -1,12 +1,12 @@
 ﻿using Razor.Components.Common;
 using Razor.Components.GenericEdit;
 
-namespace DocumentNavi.Models.Crm.Customer;
+namespace DocumentNavi.Models.Crm.Contact;
 
 /// <summary>
-/// Data transfer object used to update a customer address.
+/// Data transfer object used to update a contact address.
 /// </summary>
-public sealed class EditCustomerAddressModel : EditModelBase, IHasId<Guid>
+public sealed class EditContactAddressModel : EditModelBase, IHasId<Guid>
 {
     /// <summary>
     /// Gets or sets the address identifier.
@@ -15,10 +15,10 @@ public sealed class EditCustomerAddressModel : EditModelBase, IHasId<Guid>
     public Guid Id { get; set; }
 
     /// <summary>
-    /// Gets or sets the Customers Id
+    /// Gets or sets the Contact's Id
     /// </summary>
     [GridEdit(Visible = false)]
-    public Guid CustomerId { get; set; }
+    public Guid ContactId { get; set; }
     /// <summary>
     /// Gets or sets the address type identifier.
     /// </summary>
@@ -66,9 +66,9 @@ public sealed class EditCustomerAddressModel : EditModelBase, IHasId<Guid>
     public string Country { get; set; } = string.Empty;
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="EditCustomerAddressModel"/> class with default values.
+    /// Initializes a new instance of the <see cref="EditContactAddressModel"/> class with default values.
     /// </summary>
-    public EditCustomerAddressModel()
+    public EditContactAddressModel()
     {
     }
 }

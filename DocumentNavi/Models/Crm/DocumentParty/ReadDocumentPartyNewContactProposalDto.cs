@@ -3,8 +3,8 @@ using System.Text.Json.Serialization;
 
 namespace DocumentNavi.Models.Crm;
 
-/// <summary>One unmatched party proposal that can be created as a new customer.</summary>
-public sealed class ReadDocumentPartyNewCustomerProposalDto
+/// <summary>One unmatched party proposal that can be created as a new contact.</summary>
+public sealed class ReadDocumentPartyNewContactProposalDto
 {
     /// <summary>Candidate identity used for proposal decisions.</summary>
     public Guid CandidateId { get; set; }
@@ -21,7 +21,7 @@ public sealed class ReadDocumentPartyNewCustomerProposalDto
     /// <summary>Supporting evidence for this proposal.</summary>
     public List<ReadDocumentPartyIdentifierEvidenceDto> Evidence { get; set; } = [];
 
-    /// <summary>Proposed customer title.</summary>
+    /// <summary>Proposed contact title.</summary>
     public string Title { get; set; } = string.Empty;
 
     /// <summary>Proposed family name.</summary>
