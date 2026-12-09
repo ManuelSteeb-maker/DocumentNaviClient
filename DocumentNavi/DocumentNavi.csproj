@@ -26,6 +26,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
+	  <None Update="certs\redis-ca.crt" CopyToPublishDirectory="PreserveNewest" />
 	  <Folder Include="Logs\" />
 	  <Folder Include="wwwroot\Images\UeberUns\" />
 	</ItemGroup>
