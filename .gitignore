@@ -373,5 +373,8 @@ nuget.config
 /Docs/Epic_Frontend_Steps
 /crm-api-http.nettrace
 *.nettrace
-/DocumentNavi/certs
+#/DocumentNavi/certs
 /DocumentNavi/CdotnetDataProtectionKeys
+/DocumentNavi/certs/ca.crt
+/DocumentNavi/certs/redis.crt
+/DocumentNavi/certs/redis.key
