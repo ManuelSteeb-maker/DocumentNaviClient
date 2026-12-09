@@ -43,6 +43,9 @@ public partial class DocumentCasesRelationships
         public string Title { get; init; } = string.Empty;
     }
 
+    /// <summary>
+    /// Gets or sets the document identifier.
+    /// </summary>
     [Parameter]
     public Guid DocumentId { get; set; }
 

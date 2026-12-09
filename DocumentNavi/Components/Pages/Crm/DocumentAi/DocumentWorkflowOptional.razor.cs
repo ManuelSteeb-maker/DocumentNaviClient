@@ -28,9 +28,9 @@ public partial class DocumentWorkflowOptional
     private IReadOnlyList<ReadDocumentInvoiceCandidateDto> invoiceCandidates = [];
     private IReadOnlyList<OptionalWorkflowSearchResult> workflowResults = [];
     private Guid? selectedInvoiceCandidateId;
-    private Guid? submittingNewCustomerCandidateId;
+    private Guid? submittingNewContactCandidateId;
     private readonly ReviewDocumentInvoiceCandidateDto invoiceCandidateEdit = new();
-    private readonly Dictionary<Guid, CreateDocumentPartyCustomerDto> newCustomerDrafts = [];
+    private readonly Dictionary<Guid, CreateDocumentPartyContactDto> newContactDrafts = [];
     private readonly SemaphoreSlim requestLock = new(1, 1);
     private string? requestEndpoint;
     private ApiErrorResponse? requestError;
@@ -59,7 +59,7 @@ public partial class DocumentWorkflowOptional
     private bool CanAccessWorkflow => CurrentUser.IsAuthenticated && CurrentUser.HasRole("admin");
     private bool CanSearchWorkflow => CanAccessWorkflow && !searchingWorkflow && !string.IsNullOrWhiteSpace(workflowSearchText);
     private IReadOnlyList<ReadDocumentPartyMatchDto> PartyCandidates => partyMatches?.Matches ?? [];
-    private IReadOnlyList<ReadDocumentPartyNewCustomerProposalDto> PartyNewCustomerProposals => partyMatches?.NewCustomerProposals ?? [];
+    private IReadOnlyList<ReadDocumentPartyNewContactProposalDto> PartyNewContactrProposals => partyMatches?.NewContactProposals ?? [];
     private ReadDocumentInvoiceCandidateDto? CurrentInvoiceCandidate => selectedInvoiceCandidateId is { } id
         ? invoiceCandidates.FirstOrDefault(c => c.Id == id)
         : invoiceCandidates.FirstOrDefault();
@@ -128,7 +128,7 @@ public partial class DocumentWorkflowOptional
         workflowResults = [];
         acceptedExtraction = null;
         partyMatches = null;
-        newCustomerDrafts.Clear();
+        newContactDrafts.Clear();
         invoiceCandidates = [];
         selectedInvoiceCandidateId = null;
         workflowError = null;
@@ -246,7 +246,7 @@ public partial class DocumentWorkflowOptional
         {
             acceptedExtraction = null;
             partyMatches = null;
-            newCustomerDrafts.Clear();
+            newContactDrafts.Clear();
             invoiceCandidates = [];
             selectedInvoiceCandidateId = null;
             workflowError = null;
@@ -300,13 +300,13 @@ public partial class DocumentWorkflowOptional
                 $"api/DocumentParties/document/{DocumentId}",
                 HttpMethod.Get,
                 cancellationToken: CancellationToken.None)
-                ?? new ReadDocumentPartyMatchesResultDto { DocumentId = DocumentId, Matches = [], NewCustomerProposals = [] };
-            SyncNewCustomerProposalDrafts();
+                ?? new ReadDocumentPartyMatchesResultDto { DocumentId = DocumentId, Matches = [], NewContactProposals = [] };
+            SyncNewContactProposalDrafts();
         }
         catch
         {
-            partyMatches = new ReadDocumentPartyMatchesResultDto { DocumentId = DocumentId, Matches = [], NewCustomerProposals = [] };
-            newCustomerDrafts.Clear();
+            partyMatches = new ReadDocumentPartyMatchesResultDto { DocumentId = DocumentId, Matches = [], NewContactProposals = [] };
+            newContactDrafts.Clear();
             partyMatchesError = LanguageService.T("Documents.Review.RequestFailed");
         }
         finally
@@ -356,15 +356,15 @@ public partial class DocumentWorkflowOptional
     private Task NoMatchPartyAsync(ReadDocumentPartyMatchDto match)
         => ApplyPartyDecisionAsync(match, DocumentPartyMatchDecision.Reject, LanguageService.T("Documents.OptionalWorkflow.Parties.NoMatch"));
 
-    private bool IsSubmittingNewCustomerProposal(ReadDocumentPartyNewCustomerProposalDto proposal) =>
-        submittingNewCustomerCandidateId == proposal.CandidateId;
+    private bool IsSubmittingNewContactProposal(ReadDocumentPartyNewContactProposalDto proposal) =>
+        submittingNewContactCandidateId == proposal.CandidateId;
 
-    private CreateDocumentPartyCustomerDto GetNewCustomerDraft(ReadDocumentPartyNewCustomerProposalDto proposal)
+    private CreateDocumentPartyContactDto GetNewContactDraft(ReadDocumentPartyNewContactProposalDto proposal)
     {
-        if (newCustomerDrafts.TryGetValue(proposal.CandidateId, out var existing))
+        if (newContactDrafts.TryGetValue(proposal.CandidateId, out var existing))
             return existing;
 
-        var created = new CreateDocumentPartyCustomerDto
+        var created = new CreateDocumentPartyContactDto
         {
             CandidateId = proposal.CandidateId,
             RowVersion = partyMatches?.RowVersion ?? string.Empty,
@@ -374,30 +374,30 @@ public partial class DocumentWorkflowOptional
             CompanyName = proposal.CompanyName,
             Iban = proposal.Iban,
             VatId = proposal.VatId,
-            Description = LanguageService.T("Documents.OptionalWorkflow.Parties.NewCustomer.DefaultDescription")
+            Description = LanguageService.T("Documents.OptionalWorkflow.Parties.NewContact.DefaultDescription")
         };
 
-        newCustomerDrafts[proposal.CandidateId] = created;
+        newContactDrafts[proposal.CandidateId] = created;
         return created;
     }
 
-    private void SyncNewCustomerProposalDrafts()
+    private void SyncNewContactProposalDrafts()
     {
         if (partyMatches is null)
         {
-            newCustomerDrafts.Clear();
+            newContactDrafts.Clear();
             return;
         }
 
-        var active = partyMatches.NewCustomerProposals.Select(p => p.CandidateId).ToHashSet();
-        foreach (var stale in newCustomerDrafts.Keys.Where(id => !active.Contains(id)).ToArray())
-            newCustomerDrafts.Remove(stale);
+        var active = partyMatches.NewContactProposals.Select(p => p.CandidateId).ToHashSet();
+        foreach (var stale in newContactDrafts.Keys.Where(id => !active.Contains(id)).ToArray())
+            newContactDrafts.Remove(stale);
 
-        foreach (var proposal in partyMatches.NewCustomerProposals)
+        foreach (var proposal in partyMatches.NewContactProposals)
         {
-            if (!newCustomerDrafts.TryGetValue(proposal.CandidateId, out var draft))
+            if (!newContactDrafts.TryGetValue(proposal.CandidateId, out var draft))
             {
-                draft = GetNewCustomerDraft(proposal);
+                draft = GetNewContactDraft(proposal);
             }
             else
             {
@@ -407,20 +407,20 @@ public partial class DocumentWorkflowOptional
         }
     }
 
-    private async Task SubmitNewCustomerProposalAsync(ReadDocumentPartyNewCustomerProposalDto proposal)
+    private async Task SubmitNewContactProposalAsync(ReadDocumentPartyNewContactProposalDto proposal)
     {
         if (!CanReviewPartyMatches || partyMatches is null || proposal.CandidateId == Guid.Empty)
             return;
 
-        var draft = GetNewCustomerDraft(proposal);
+        var draft = GetNewContactDraft(proposal);
         if (string.IsNullOrWhiteSpace(draft.Description))
         {
-            partyMatchesError = LanguageService.T("Documents.OptionalWorkflow.Parties.NewCustomer.DescriptionRequired");
+            partyMatchesError = LanguageService.T("Documents.OptionalWorkflow.Parties.NewContact.DescriptionRequired");
             return;
         }
 
         isSubmitting = true;
-        submittingNewCustomerCandidateId = proposal.CandidateId;
+        submittingNewContactCandidateId = proposal.CandidateId;
         partyMatchesError = null;
         try
         {
@@ -437,7 +437,7 @@ public partial class DocumentWorkflowOptional
             draft.VatId = string.IsNullOrWhiteSpace(draft.VatId) ? null : draft.VatId.Trim();
 
             await SendAsync<object>(
-                $"api/DocumentParties/document/{DocumentId}/new-customer",
+                $"api/DocumentParties/document/{DocumentId}/new-contact",
                 HttpMethod.Post,
                 draft,
                 cancellationToken: CancellationToken.None);
@@ -453,7 +453,7 @@ public partial class DocumentWorkflowOptional
         catch (OptionalWorkflowRequestException ex) when (ex.Error.Status == (int)HttpStatusCode.NotFound)
         {
             await RefreshPartyMatchesAsync();
-            partyMatchesError = LanguageService.T("Documents.OptionalWorkflow.Parties.NewCustomer.ProposalNotAvailable");
+            partyMatchesError = LanguageService.T("Documents.OptionalWorkflow.Parties.NewContact.ProposalNotAvailable");
             await InvokeAsync(StateHasChanged);
         }
         catch (OptionalWorkflowRequestException ex)
@@ -466,7 +466,7 @@ public partial class DocumentWorkflowOptional
         }
         finally
         {
-            submittingNewCustomerCandidateId = null;
+            submittingNewContactCandidateId = null;
             isSubmitting = false;
         }
     }

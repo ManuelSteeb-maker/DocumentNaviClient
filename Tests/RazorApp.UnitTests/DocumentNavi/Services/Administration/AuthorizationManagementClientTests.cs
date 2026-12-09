@@ -1,6 +1,7 @@
 using DocumentNavi.Services.Administration;
 using Moq;
 using Razor.Cqrs;
+using Razor.Grid;
 using DocumentNavi.Models.Administration.Authorization;
 
 namespace RazorApp.UnitTests.DocumentNavi.Services.Administration;
@@ -10,6 +11,74 @@ namespace RazorApp.UnitTests.DocumentNavi.Services.Administration;
 /// </summary>
 public sealed class AuthorizationManagementClientTests
 {
+    /// <summary>Catalog reads use the service endpoint and fetch all reported pages.</summary>
+    [Fact]
+    public async Task GetRolesAsync_ReadsAllCatalogPages()
+    {
+        var provider = new Mock<ICqrsDataProvider>(MockBehavior.Strict);
+        provider.Setup(p => p.SendAsync<GridResponse<KeycloakRoleDto>>(
+                "api/KeycloakAuthorizationManagement/roles", HttpMethod.Get, null,
+                It.Is<IReadOnlyDictionary<string, string?>>(q => q["page"] == "1" && q["pageSize"] == "100"), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new GridResponse<KeycloakRoleDto> { Items = [new KeycloakRoleDto { Name = "admin" }], TotalPages = 2 });
+        provider.Setup(p => p.SendAsync<GridResponse<KeycloakRoleDto>>(
+                "api/KeycloakAuthorizationManagement/roles", HttpMethod.Get, null,
+                It.Is<IReadOnlyDictionary<string, string?>>(q => q["page"] == "2" && q["pageSize"] == "100"), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new GridResponse<KeycloakRoleDto> { Items = [new KeycloakRoleDto { Name = "other" }], TotalPages = 2 });
+
+        var roles = await new AuthorizationManagementClient(provider.Object).GetRolesAsync();
+
+        Assert.Equal(new[] { "admin", "other" }, roles.Select(role => role.Name));
+        provider.VerifyAll();
+    }
+
+    /// <summary>Missing catalog responses fail instead of appearing as an empty catalog.</summary>
+    [Fact]
+    public async Task GetPermissionsAsync_WhenResponseIsMissing_Throws()
+    {
+        var provider = new Mock<ICqrsDataProvider>(MockBehavior.Strict);
+        provider.Setup(p => p.SendAsync<GridResponse<KeycloakPermissionDto>>(
+                "api/KeycloakAuthorizationManagement/permissions", HttpMethod.Get, null,
+                It.IsAny<IReadOnlyDictionary<string, string?>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((GridResponse<KeycloakPermissionDto>?)null);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => new AuthorizationManagementClient(provider.Object).GetPermissionsAsync());
+        provider.VerifyAll();
+    }
+
+    /// <summary>
+    /// Verifies role permissions use the required user identifier and escaped role name.
+    /// </summary>
+    [Fact]
+    public async Task GetRolePermissionsAsync_IncludesUserIdAndCancellation()
+    {
+        var expected = new List<KeycloakPermissionDto> { new() { Name = "read" } };
+        using var cancellation = new CancellationTokenSource();
+        var provider = new Mock<ICqrsDataProvider>(MockBehavior.Strict);
+        provider.Setup(p => p.SendAsync<List<KeycloakPermissionDto>>(
+                "api/KeycloakAuthorizationManagement/roles/team%2Flead/permissions",
+                HttpMethod.Get,
+                null,
+                It.Is<IReadOnlyDictionary<string, string?>>(q => q.Count == 1 && q["userId"] == "user-1"),
+                cancellation.Token))
+            .ReturnsAsync(expected);
+
+        var sut = new AuthorizationManagementClient(provider.Object);
+        var result = await sut.GetRolePermissionsAsync(" team/lead ", " user-1 ", cancellation.Token);
+
+        Assert.Same(expected, result);
+        provider.VerifyAll();
+    }
+
+    /// <summary>
+    /// Verifies role permission reads reject a missing user identifier.
+    /// </summary>
+    [Fact]
+    public async Task GetRolePermissionsAsync_WithoutUserId_Throws()
+    {
+        var sut = new AuthorizationManagementClient(new Mock<ICqrsDataProvider>(MockBehavior.Strict).Object);
+        await Assert.ThrowsAsync<ArgumentException>(() => sut.GetRolePermissionsAsync("admin", " "));
+    }
+
     /// <summary>
     /// Verifies search rejects too-short query values.
     /// </summary>
@@ -172,10 +241,10 @@ public sealed class AuthorizationManagementClientTests
     }
 
     /// <summary>
-    /// Verifies username-based permission reads return an empty list for null response.
+    /// Verifies username-based permission reads fail explicitly for a null response.
     /// </summary>
     [Fact]
-    public async Task GetUserPermissionsByUsernameAsync_WhenResponseIsNull_ReturnsEmptyList()
+    public async Task GetUserPermissionsByUsernameAsync_WhenResponseIsNull_Throws()
     {
         var provider = new Mock<ICqrsDataProvider>(MockBehavior.Strict);
         provider
@@ -189,9 +258,7 @@ public sealed class AuthorizationManagementClientTests
 
         var sut = new AuthorizationManagementClient(provider.Object);
 
-        var result = await sut.GetUserPermissionsByUsernameAsync("Test1");
-
-        Assert.Empty(result);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => sut.GetUserPermissionsByUsernameAsync("Test1"));
     }
 
     /// <summary>
@@ -203,7 +270,7 @@ public sealed class AuthorizationManagementClientTests
         var provider = new Mock<ICqrsDataProvider>(MockBehavior.Strict);
         provider
             .Setup(p => p.SendAsync<object>(
-                "api/KeycloakAuthorizationManagement/permissions/Customer%20Read/roles/admin%2Fmanager",
+                "api/KeycloakAuthorizationManagement/permissions/Contact%20Read/roles/admin%2Fmanager",
                 HttpMethod.Post,
                 null,
                 null,
@@ -212,7 +279,7 @@ public sealed class AuthorizationManagementClientTests
 
         var sut = new AuthorizationManagementClient(provider.Object);
 
-        await sut.AssignRoleToPermissionAsync("Customer Read", "admin/manager");
+        await sut.AssignRoleToPermissionAsync("Contact Read", "admin/manager");
 
         provider.VerifyAll();
     }
@@ -226,7 +293,7 @@ public sealed class AuthorizationManagementClientTests
         var provider = new Mock<ICqrsDataProvider>(MockBehavior.Strict);
         provider
             .Setup(p => p.SendAsync<object>(
-                "api/KeycloakAuthorizationManagement/permissions/Customer%20Read/roles/admin%2Fmanager",
+                "api/KeycloakAuthorizationManagement/permissions/Contact%20Read/roles/admin%2Fmanager",
                 HttpMethod.Delete,
                 null,
                 null,
@@ -235,7 +302,7 @@ public sealed class AuthorizationManagementClientTests
 
         var sut = new AuthorizationManagementClient(provider.Object);
 
-        await sut.UnassignRoleFromPermissionAsync("Customer Read", "admin/manager");
+        await sut.UnassignRoleFromPermissionAsync("Contact Read", "admin/manager");
 
         provider.VerifyAll();
     }

@@ -56,7 +56,7 @@ public class DocumentNaviRazorPagesRouteTests
         [typeof(global::DocumentNavi.Components.Pages.Faq), "/faq"],
         [typeof(global::DocumentNavi.Components.Pages.Administration.Admin), "/administration/admin"],
         [typeof(global::DocumentNavi.Components.Pages.Administration.PermissionManagement.AuthorizationManagement), "/administration/authorization-management"],
-        [typeof(global::DocumentNavi.Components.Pages.Crm.Customer), "/crm/customers"],
+        [typeof(global::DocumentNavi.Components.Pages.Crm.Contact), "/crm/contacts"],
         [typeof(global::DocumentNavi.Components.Pages.Error), "/Error"],
         [typeof(global::DocumentNavi.Components.Pages.Login), "/login"],
         [typeof(global::DocumentNavi.Components.Pages.Masterdata.Translation.MissingLocalizationAdmin), "/masterdata/translation/missinglocalization"],

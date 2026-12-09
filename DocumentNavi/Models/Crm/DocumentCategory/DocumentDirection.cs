@@ -9,6 +9,6 @@ public enum DocumentDirection
     /// <summary>The document was received, for example a supplier invoice.</summary>
     Incoming = 1,
 
-    /// <summary>The document was issued, for example a customer invoice.</summary>
+    /// <summary>The document was issued, for example a contact invoice.</summary>
     Outgoing = 2
 }

@@ -1,11 +1,11 @@
-using DocumentNavi.Models.Crm.Customer;
+using DocumentNavi.Models.Crm.Contact;
 
 namespace RazorApp.UnitTests.DocumentNavi.Models.Crm;
 
 /// <summary>
-/// Tests for <see cref="ExtendedCustomerDto"/>.
+/// Tests for <see cref="ReadContactDto"/>.
 /// </summary>
-public class ExtendedCustomerDtoTests
+public class ExtendedContactDtoTests
 {
     /// <summary>
     /// Verifies that constructor arguments are assigned to properties.
@@ -14,7 +14,7 @@ public class ExtendedCustomerDtoTests
     public void Constructor_WhenInvoked_AssignsAllProperties()
     {
         var id = Guid.NewGuid();
-        var sut = new ExtendedCustomerDto(
+        var sut = new ReadContactDto(
             id,
             100,
             "Mr",
@@ -22,19 +22,15 @@ public class ExtendedCustomerDtoTests
             "John",
             "Acme",
             "Preferred",
-            "Cash",
-            500.5m,
             true);
 
         Assert.Equal(id, sut.Id);
-        Assert.Equal(100, sut.CustomerNumber);
+        Assert.Equal(100, sut.ContactNumber);
         Assert.Equal("Mr", sut.Title);
         Assert.Equal("Doe", sut.FamilyName);
         Assert.Equal("John", sut.GivenName);
         Assert.Equal("Acme", sut.CompanyName);
         Assert.Equal("Preferred", sut.Description);
-        Assert.Equal("Cash", sut.Key);
-        Assert.Equal(500.5m, sut.LimitValue);
         Assert.True(sut.IsActive);
     }
 
@@ -44,7 +40,7 @@ public class ExtendedCustomerDtoTests
     [Fact]
     public void Constructor_WhenNullableArgumentsAreNull_StoresNullValues()
     {
-        var sut = new ExtendedCustomerDto(
+        var sut = new ReadContactDto(
             null,
             0,
             string.Empty,
@@ -52,15 +48,11 @@ public class ExtendedCustomerDtoTests
             string.Empty,
             string.Empty,
             null,
-            null,
-            null,
             false);
 
         Assert.Null(sut.Id);
         Assert.Null(sut.FamilyName);
         Assert.Null(sut.Description);
-        Assert.Null(sut.Key);
-        Assert.Null(sut.LimitValue);
         Assert.False(sut.IsActive);
     }
 
@@ -71,8 +63,8 @@ public class ExtendedCustomerDtoTests
     public void Equality_WhenValuesMatch_ReturnsEqual()
     {
         var id = Guid.NewGuid();
-        var left = new ExtendedCustomerDto(id, 1, "T", "F", "G", "C", "D", "K", 1m, true);
-        var right = new ExtendedCustomerDto(id, 1, "T", "F", "G", "C", "D", "K", 1m, true);
+        var left = new ReadContactDto(id, 1, "T", "F", "G", "C", "D", true);
+        var right = new ReadContactDto(id, 1, "T", "F", "G", "C", "D", true);
 
         Assert.Equal(left, right);
         Assert.Equal(left.GetHashCode(), right.GetHashCode());

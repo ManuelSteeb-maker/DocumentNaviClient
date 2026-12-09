@@ -156,9 +156,9 @@
 													<MudStack Row="true" AlignItems="AlignItems.Center" Class="document-review-classification-chip-row">
 														<MudChip T="string" Color="@PartyStatusColor(match.Status)">@PartyStatusText(match.Status)</MudChip>
 														<MudChip T="string">@PartyRoleText(match.Role)</MudChip>
-														@if (!string.IsNullOrWhiteSpace(match.CustomerDisplayName))
+														@if (!string.IsNullOrWhiteSpace(match.ContactDisplayName))
 														{
-															<MudChip T="string" Color="Color.Primary">@match.CustomerDisplayName</MudChip>
+															<MudChip T="string" Color="Color.Primary">@match.ContactDisplayName</MudChip>
 														}
 													</MudStack>
 													@if (PartyExplanationText(match.ExplanationCode) is { } explanation)
@@ -193,21 +193,21 @@
 									}
 
 									<MudDivider Class="my-2" />
-									<MudText Typo="Typo.subtitle2">@LanguageService.T("Documents.OptionalWorkflow.Parties.NewCustomerProposals")</MudText>
-									@if (PartyNewCustomerProposals.Count == 0)
+									<MudText Typo="Typo.subtitle2">@LanguageService.T("Documents.OptionalWorkflow.Parties.NewContactProposals")</MudText>
+									@if (PartyNewContactrProposals.Count == 0)
 									{
-										<MudAlert Severity="Severity.Info">@LanguageService.T("Documents.OptionalWorkflow.Parties.NewCustomerProposals.Empty")</MudAlert>
+										<MudAlert Severity="Severity.Info">@LanguageService.T("Documents.OptionalWorkflow.Parties.NewContactProposals.Empty")</MudAlert>
 									}
 									else
 									{
-										@foreach (var proposal in PartyNewCustomerProposals)
+										@foreach (var proposal in PartyNewContactrProposals)
 										{
 											<MudPaper Outlined="true" Class="pa-3 mb-2">
 												<MudStack Spacing="1">
 													<MudStack Row="true" AlignItems="AlignItems.Center" Class="document-review-classification-chip-row">
 														<MudChip T="string" Color="@PartyStatusColor(proposal.Status)">@PartyStatusText(proposal.Status)</MudChip>
 														<MudChip T="string">@PartyRoleText(proposal.Role)</MudChip>
-														<MudChip T="string" Color="Color.Warning">@LanguageService.T("Documents.OptionalWorkflow.Parties.NewCustomer")</MudChip>
+														<MudChip T="string" Color="Color.Warning">@LanguageService.T("Documents.OptionalWorkflow.Parties.NewContact")</MudChip>
 													</MudStack>
 													@if (PartyExplanationText(proposal.ExplanationCode) is { } proposalExplanation)
 													{
@@ -223,22 +223,22 @@
 														</MudStack>
 													}
 													<MudGrid>
-														<MudItem xs="12" md="4"><MudNumericField T="int?" Value="@GetNewCustomerDraft(proposal).CustomerNumber" ValueChanged="@(v => GetNewCustomerDraft(proposal).CustomerNumber = v)" Label="@LanguageService.T("Documents.OptionalWorkflow.Parties.NewCustomer.CustomerNumber")" Disabled="@(!CanReviewPartyMatches || IsSubmittingNewCustomerProposal(proposal))" Immediate="true" /></MudItem>
-														<MudItem xs="12" md="4"><MudTextField T="string" Value="@GetNewCustomerDraft(proposal).Title" ValueChanged="@(v => GetNewCustomerDraft(proposal).Title = v ?? string.Empty)" Label="@LanguageService.T("Documents.OptionalWorkflow.Parties.NewCustomer.Title")" Disabled="@(!CanReviewPartyMatches || IsSubmittingNewCustomerProposal(proposal))" Immediate="true" /></MudItem>
-														<MudItem xs="12" md="4"><MudTextField T="string" Value="@GetNewCustomerDraft(proposal).CompanyName" ValueChanged="@(v => GetNewCustomerDraft(proposal).CompanyName = v)" Label="@LanguageService.T("Documents.OptionalWorkflow.Parties.NewCustomer.CompanyName")" Disabled="@(!CanReviewPartyMatches || IsSubmittingNewCustomerProposal(proposal))" Immediate="true" /></MudItem>
-														<MudItem xs="12" md="4"><MudTextField T="string" Value="@GetNewCustomerDraft(proposal).FamilyName" ValueChanged="@(v => GetNewCustomerDraft(proposal).FamilyName = v ?? string.Empty)" Label="@LanguageService.T("Documents.OptionalWorkflow.Parties.NewCustomer.FamilyName")" Disabled="@(!CanReviewPartyMatches || IsSubmittingNewCustomerProposal(proposal))" Immediate="true" /></MudItem>
-														<MudItem xs="12" md="4"><MudTextField T="string" Value="@GetNewCustomerDraft(proposal).GivenName" ValueChanged="@(v => GetNewCustomerDraft(proposal).GivenName = v ?? string.Empty)" Label="@LanguageService.T("Documents.OptionalWorkflow.Parties.NewCustomer.GivenName")" Disabled="@(!CanReviewPartyMatches || IsSubmittingNewCustomerProposal(proposal))" Immediate="true" /></MudItem>
-														<MudItem xs="12" md="4"><MudTextField T="string" Value="@GetNewCustomerDraft(proposal).Iban" ValueChanged="@(v => GetNewCustomerDraft(proposal).Iban = v)" Label="@LanguageService.T("Documents.OptionalWorkflow.Parties.NewCustomer.Iban")" Disabled="@(!CanReviewPartyMatches || IsSubmittingNewCustomerProposal(proposal))" Immediate="true" /></MudItem>
-														<MudItem xs="12" md="4"><MudTextField T="string" Value="@GetNewCustomerDraft(proposal).VatId" ValueChanged="@(v => GetNewCustomerDraft(proposal).VatId = v)" Label="@LanguageService.T("Documents.OptionalWorkflow.Parties.NewCustomer.VatId")" Disabled="@(!CanReviewPartyMatches || IsSubmittingNewCustomerProposal(proposal))" Immediate="true" /></MudItem>
-														<MudItem xs="12" md="4"><MudTextField T="string" Value="@GetNewCustomerDraft(proposal).PaymodeId" ValueChanged="@(v => GetNewCustomerDraft(proposal).PaymodeId = v)" Label="@LanguageService.T("Documents.OptionalWorkflow.Parties.NewCustomer.PaymodeId")" Disabled="@(!CanReviewPartyMatches || IsSubmittingNewCustomerProposal(proposal))" Immediate="true" /></MudItem>
-														<MudItem xs="12" md="4"><MudTextField T="string" Value="@GetNewCustomerDraft(proposal).LimitId" ValueChanged="@(v => GetNewCustomerDraft(proposal).LimitId = v)" Label="@LanguageService.T("Documents.OptionalWorkflow.Parties.NewCustomer.LimitId")" Disabled="@(!CanReviewPartyMatches || IsSubmittingNewCustomerProposal(proposal))" Immediate="true" /></MudItem>
-														<MudItem xs="12"><MudTextField T="string" Value="@GetNewCustomerDraft(proposal).Description" ValueChanged="@(v => GetNewCustomerDraft(proposal).Description = v ?? string.Empty)" Label="@LanguageService.T("Documents.OptionalWorkflow.Parties.NewCustomer.Description")" Disabled="@(!CanReviewPartyMatches || IsSubmittingNewCustomerProposal(proposal))" Immediate="true" Lines="2" /></MudItem>
+													<MudItem xs="12" md="4"><MudNumericField T="int?" Value="@GetNewContactDraft(proposal).ContactNumber" ValueChanged="@(v => GetNewContactDraft(proposal).ContactNumber = v)" Label="@LanguageService.T("Documents.OptionalWorkflow.Parties.NewContact.ContactNumber")" Disabled="@(!CanReviewPartyMatches || IsSubmittingNewContactProposal(proposal))" Immediate="true" /></MudItem>
+														<MudItem xs="12" md="4"><MudTextField T="string" Value="@GetNewContactDraft(proposal).Title" ValueChanged="@(v => GetNewContactDraft(proposal).Title = v ?? string.Empty)" Label="@LanguageService.T("Documents.OptionalWorkflow.Parties.NewContact.Title")" Disabled="@(!CanReviewPartyMatches || IsSubmittingNewContactProposal(proposal))" Immediate="true" /></MudItem>
+														<MudItem xs="12" md="4"><MudTextField T="string" Value="@GetNewContactDraft(proposal).CompanyName" ValueChanged="@(v => GetNewContactDraft(proposal).CompanyName = v)" Label="@LanguageService.T("Documents.OptionalWorkflow.Parties.NewContact.CompanyName")" Disabled="@(!CanReviewPartyMatches || IsSubmittingNewContactProposal(proposal))" Immediate="true" /></MudItem>
+														<MudItem xs="12" md="4"><MudTextField T="string" Value="@GetNewContactDraft(proposal).FamilyName" ValueChanged="@(v => GetNewContactDraft(proposal).FamilyName = v ?? string.Empty)" Label="@LanguageService.T("Documents.OptionalWorkflow.Parties.NewContact.FamilyName")" Disabled="@(!CanReviewPartyMatches || IsSubmittingNewContactProposal(proposal))" Immediate="true" /></MudItem>
+													<MudItem xs="12" md="4"><MudTextField T="string" Value="@GetNewContactDraft(proposal).GivenName" ValueChanged="@(v => GetNewContactDraft(proposal).GivenName = v ?? string.Empty)" Label="@LanguageService.T("Documents.OptionalWorkflow.Parties.NewContact.GivenName")" Disabled="@(!CanReviewPartyMatches || IsSubmittingNewContactProposal(proposal))" Immediate="true" /></MudItem>
+														<MudItem xs="12" md="4"><MudTextField T="string" Value="@GetNewContactDraft(proposal).Iban" ValueChanged="@(v => GetNewContactDraft(proposal).Iban = v)" Label="@LanguageService.T("Documents.OptionalWorkflow.Parties.NewContact.Iban")" Disabled="@(!CanReviewPartyMatches || IsSubmittingNewContactProposal(proposal))" Immediate="true" /></MudItem>
+														<MudItem xs="12" md="4"><MudTextField T="string" Value="@GetNewContactDraft(proposal).VatId" ValueChanged="@(v => GetNewContactDraft(proposal).VatId = v)" Label="@LanguageService.T("Documents.OptionalWorkflow.Parties.NewContact.VatId")" Disabled="@(!CanReviewPartyMatches || IsSubmittingNewContactProposal(proposal))" Immediate="true" /></MudItem>
+														<MudItem xs="12" md="4"><MudTextField T="string" Value="@GetNewContactDraft(proposal).PaymodeId" ValueChanged="@(v => GetNewContactDraft(proposal).PaymodeId = v)" Label="@LanguageService.T("Documents.OptionalWorkflow.Parties.NewContact.PaymodeId")" Disabled="@(!CanReviewPartyMatches || IsSubmittingNewContactProposal(proposal))" Immediate="true" /></MudItem>
+														<MudItem xs="12" md="4"><MudTextField T="string" Value="@GetNewContactDraft(proposal).LimitId" ValueChanged="@(v => GetNewContactDraft(proposal).LimitId = v)" Label="@LanguageService.T("Documents.OptionalWorkflow.Parties.NewContact.LimitId")" Disabled="@(!CanReviewPartyMatches || IsSubmittingNewContactProposal(proposal))" Immediate="true" /></MudItem>
+														<MudItem xs="12"><MudTextField T="string" Value="@GetNewContactDraft(proposal).Description" ValueChanged="@(v => GetNewContactDraft(proposal).Description = v ?? string.Empty)" Label="@LanguageService.T("Documents.OptionalWorkflow.Parties.NewContact.Description")" Disabled="@(!CanReviewPartyMatches || IsSubmittingNewContactProposal(proposal))" Immediate="true" Lines="2" /></MudItem>
 													</MudGrid>
 													<MudButton Variant="Variant.Filled"
 															  Color="Color.Primary"
-															  Disabled="@(!CanReviewPartyMatches || IsSubmittingNewCustomerProposal(proposal))"
-															  OnClick="@(() => SubmitNewCustomerProposalAsync(proposal))">
-														@LanguageService.T("Documents.OptionalWorkflow.Parties.NewCustomer.Submit")
+															  Disabled="@(!CanReviewPartyMatches || IsSubmittingNewContactProposal(proposal))"
+															  OnClick="@(() => SubmitNewContactProposalAsync(proposal))">
+														@LanguageService.T("Documents.OptionalWorkflow.Parties.NewContact.Submit")
 													</MudButton>
 												</MudStack>
 											</MudPaper>

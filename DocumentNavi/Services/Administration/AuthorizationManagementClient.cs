@@ -20,7 +20,7 @@ public interface IAuthorizationManagementClient
     Task DeletePolicyMappingFullAsync(Guid id);
 
     /// <summary>
-    /// Gets all available Keycloak roles.
+    /// Gets the roles visible to the authenticated user.
     /// </summary>
     Task<IReadOnlyList<KeycloakRoleDto>> GetRolesAsync();
 
@@ -35,12 +35,12 @@ public interface IAuthorizationManagementClient
     Task DeleteRoleAsync(string roleName);
 
     /// <summary>
-    /// Gets permissions linked to a role by role name.
+    /// Gets effective permissions for a user's role by role name.
     /// </summary>
-    Task<IReadOnlyList<KeycloakPermissionDto>> GetRolePermissionsAsync(string roleName, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<KeycloakPermissionDto>> GetRolePermissionsAsync(string roleName, string userId, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Gets all available Keycloak permissions.
+    /// Gets the permissions visible to the authenticated user.
     /// </summary>
     Task<IReadOnlyList<KeycloakPermissionDto>> GetPermissionsAsync();
 
@@ -115,7 +115,7 @@ public interface IAuthorizationManagementClient
     Task<IReadOnlyList<KeycloakRoleDto>> GetUserRolesAsync(string userId, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Gets direct permissions assigned to a user by identifier.
+    /// Gets effective permissions for a user by identifier.
     /// </summary>
     Task<IReadOnlyList<AssignedKeycloakPermissionDto>> GetUserPermissionsAsync(string userId, CancellationToken cancellationToken = default);
 
@@ -130,7 +130,7 @@ public interface IAuthorizationManagementClient
     Task<IReadOnlyList<KeycloakRoleDto>> GetUserRolesByUsernameAsync(string username, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Gets direct permissions assigned to a user by username.
+    /// Gets effective permissions for a user by username.
     /// </summary>
     Task<IReadOnlyList<AssignedKeycloakPermissionDto>> GetUserPermissionsByUsernameAsync(string username, CancellationToken cancellationToken = default);
 
@@ -182,14 +182,8 @@ public sealed class AuthorizationManagementClient(ICqrsDataProvider cqrsDataProv
             HttpMethod.Delete);
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<KeycloakRoleDto>> GetRolesAsync()
-    {
-        var page = await cqrsDataProvider.SendAsync<GridResponse<KeycloakRoleDto>>(
-            "api/KeycloakAuthorizationManagement/roles?page=1&pageSize=1000",
-            HttpMethod.Get);
-
-        return page?.Items ?? [];
-    }
+    public Task<IReadOnlyList<KeycloakRoleDto>> GetRolesAsync() =>
+        GetCatalogAsync<KeycloakRoleDto>("api/KeycloakAuthorizationManagement/roles");
 
     /// <inheritdoc />
     public Task CreateRoleAsync(CreateKeycloakRoleDto payload) =>
@@ -205,27 +199,47 @@ public sealed class AuthorizationManagementClient(ICqrsDataProvider cqrsDataProv
             HttpMethod.Delete);
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<KeycloakPermissionDto>> GetRolePermissionsAsync(string roleName, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<KeycloakPermissionDto>> GetRolePermissionsAsync(string roleName, string userId, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(roleName))
             throw new ArgumentException("Role name is required.", nameof(roleName));
+        if (string.IsNullOrWhiteSpace(userId))
+            throw new ArgumentException("User identifier is required.", nameof(userId));
 
         var result = await cqrsDataProvider.SendAsync<List<KeycloakPermissionDto>>(
             $"api/KeycloakAuthorizationManagement/roles/{Uri.EscapeDataString(roleName.Trim())}/permissions",
             HttpMethod.Get,
+            queryParameters: new Dictionary<string, string?> { ["userId"] = userId.Trim() },
             cancellationToken: cancellationToken);
 
-        return result ?? [];
+        return result ?? throw new InvalidOperationException("The role permission response was empty.");
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<KeycloakPermissionDto>> GetPermissionsAsync()
-    {
-        var page = await cqrsDataProvider.SendAsync<GridResponse<KeycloakPermissionDto>>(
-            "api/KeycloakAuthorizationManagement/permissions?page=1&pageSize=1000",
-            HttpMethod.Get);
+    public Task<IReadOnlyList<KeycloakPermissionDto>> GetPermissionsAsync() =>
+        GetCatalogAsync<KeycloakPermissionDto>("api/KeycloakAuthorizationManagement/permissions");
 
-        return page?.Items ?? [];
+    private async Task<IReadOnlyList<T>> GetCatalogAsync<T>(string endpoint)
+    {
+        var items = new List<T>();
+        var pageNumber = 1;
+        GridResponse<T> page;
+        do
+        {
+            page = await cqrsDataProvider.SendAsync<GridResponse<T>>(
+                endpoint,
+                HttpMethod.Get,
+                queryParameters: new Dictionary<string, string?>
+                {
+                    ["page"] = pageNumber.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    ["pageSize"] = "100"
+                }) ?? throw new InvalidOperationException($"The catalog response from '{endpoint}' was empty.");
+            items.AddRange(page.Items);
+            pageNumber++;
+        }
+        while (pageNumber <= page.TotalPages);
+
+        return items;
     }
 
     /// <inheritdoc />
@@ -296,7 +310,7 @@ public sealed class AuthorizationManagementClient(ICqrsDataProvider cqrsDataProv
             HttpMethod.Get,
             cancellationToken: cancellationToken);
 
-        return result ?? [];
+        return result ?? throw new InvalidOperationException("The user roles response was empty.");
     }
 
     /// <inheritdoc />
@@ -324,7 +338,7 @@ public sealed class AuthorizationManagementClient(ICqrsDataProvider cqrsDataProv
             HttpMethod.Get,
             cancellationToken: cancellationToken);
 
-        return result ?? [];
+        return result ?? throw new InvalidOperationException("The effective permissions response was empty.");
     }
 
     /// <inheritdoc />
@@ -338,7 +352,7 @@ public sealed class AuthorizationManagementClient(ICqrsDataProvider cqrsDataProv
             HttpMethod.Get,
             cancellationToken: cancellationToken);
 
-        return result ?? [];
+        return result ?? throw new InvalidOperationException("The user roles response was empty.");
     }
 
     /// <inheritdoc />
@@ -352,7 +366,7 @@ public sealed class AuthorizationManagementClient(ICqrsDataProvider cqrsDataProv
             HttpMethod.Get,
             cancellationToken: cancellationToken);
 
-        return result ?? [];
+        return result ?? throw new InvalidOperationException("The user permissions response was empty.");
     }
 
     /// <inheritdoc />
@@ -366,7 +380,7 @@ public sealed class AuthorizationManagementClient(ICqrsDataProvider cqrsDataProv
             HttpMethod.Get,
             cancellationToken: cancellationToken);
 
-        return result ?? [];
+        return result ?? throw new InvalidOperationException("The effective permissions response was empty.");
     }
 
     /// <inheritdoc />

@@ -1,11 +1,11 @@
-using DocumentNavi.Models.Crm.Customer;
+using DocumentNavi.Models.Crm.Contact;
 
 namespace RazorApp.Components.Tests.DocumentNavi.Models.Crm;
 
 /// <summary>
-/// Tests for <see cref="ReadCustomerAddressDto"/>.
+/// Tests for <see cref="ReadContactAddressDto"/>.
 /// </summary>
-public class ReadCustomerAddressDtoTests
+public class ReadContactAddressDtoTests
 {
     /// <summary>
     /// Verifies constructor assignment.
@@ -14,13 +14,13 @@ public class ReadCustomerAddressDtoTests
     public void Constructor_AssignsAllProperties()
     {
         var id = Guid.NewGuid();
-        var customerId = Guid.NewGuid();
+        var contactId = Guid.NewGuid();
         var addressTypeId = Guid.NewGuid();
 
-        var sut = new ReadCustomerAddressDto(id, customerId, addressTypeId, "Billing", "Billing desc", "Street", "1", null, "12345", "City", "Region", "Country", false, "comment");
+        var sut = new ReadContactAddressDto(id, contactId, addressTypeId, "Billing", "Billing desc", "Street", "1", null, "12345", "City", "Region", "Country", false, "comment");
 
         Assert.Equal(id, sut.Id);
-        Assert.Equal(customerId, sut.CustomerId);
+        Assert.Equal(contactId, sut.ContactId);
         Assert.Equal(addressTypeId, sut.AddressTypeId);
         Assert.Null(sut.AddressLine2);
         Assert.Equal("comment", sut.Comment);
@@ -33,11 +33,11 @@ public class ReadCustomerAddressDtoTests
     public void Equality_ForSameValues_ReturnsTrue()
     {
         var id = Guid.NewGuid();
-        var customerId = Guid.NewGuid();
+        var contactId = Guid.NewGuid();
         var addressTypeId = Guid.NewGuid();
 
-        var left = new ReadCustomerAddressDto(id, customerId, addressTypeId, "k", "d", "s", "h", null, "p", "c", "r", "co", false, "cm");
-        var right = new ReadCustomerAddressDto(id, customerId, addressTypeId, "k", "d", "s", "h", null, "p", "c", "r", "co", false, "cm");
+        var left = new ReadContactAddressDto(id, contactId, addressTypeId, "k", "d", "s", "h", null, "p", "c", "r", "co", false, "cm");
+        var right = new ReadContactAddressDto(id, contactId, addressTypeId, "k", "d", "s", "h", null, "p", "c", "r", "co", false, "cm");
 
         Assert.Equal(left, right);
     }

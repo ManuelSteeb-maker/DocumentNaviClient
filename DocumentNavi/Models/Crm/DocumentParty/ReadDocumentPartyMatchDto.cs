@@ -12,11 +12,11 @@ public sealed class ReadDocumentPartyMatchDto
     /// <summary>Matched party role.</summary>
     public DocumentPartyRole Role { get; set; }
 
-    /// <summary>Matched customer identity anchor.</summary>
-    public Guid CustomerId { get; set; }
+    /// <summary>Matched contact identity anchor.</summary>
+    public Guid ContactId { get; set; }
 
-    /// <summary>Matched customer display name.</summary>
-    public string CustomerDisplayName { get; set; } = string.Empty;
+    /// <summary>Matched contact display name.</summary>
+    public string ContactDisplayName { get; set; } = string.Empty;
 
     /// <summary>Current candidate review status.</summary>
     public DocumentPartyMatchStatus Status { get; set; }

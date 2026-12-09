@@ -1,5 +1,18 @@
+using Bunit;
+using Bunit.TestDoubles;
+using DocumentNavi.Services.Documents;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.JSInterop;
+using MudBlazor;
+using MudBlazor.Services;
+using Razor.Components;
+using Razor.Components.Layout;
+using Razor.Services;
 using System.Reflection;
+using System.Security.Claims;
 
 namespace RazorApp.Components.Tests.DocumentNavi.Components.Layout;
 
@@ -53,28 +66,28 @@ public class MainLayoutTests
 
         var itemType = resolver!.Method.GetParameters()[0].ParameterType;
 
-        var customerItem = Activator.CreateInstance(itemType);
+        var contactItem = Activator.CreateInstance(itemType);
         var aboutItem = Activator.CreateInstance(itemType);
         var fallbackItem = Activator.CreateInstance(itemType);
 
-        Assert.NotNull(customerItem);
+        Assert.NotNull(contactItem);
         Assert.NotNull(aboutItem);
         Assert.NotNull(fallbackItem);
 
-        SetTitle(itemType, customerItem!, "Nav.Customer");
+        SetTitle(itemType, contactItem!, "Nav.Contact");
         SetTitle(itemType, aboutItem!, "Nav.About");
         SetTitle(itemType, fallbackItem!, "Other.Title");
 
-        var customerIcon = resolver.DynamicInvoke(customerItem) as string;
+        var contactIcon = resolver.DynamicInvoke(contactItem) as string;
         var aboutIcon = resolver.DynamicInvoke(aboutItem) as string;
         var fallbackIcon = resolver.DynamicInvoke(fallbackItem) as string;
 
-        Assert.False(string.IsNullOrWhiteSpace(customerIcon));
+        Assert.False(string.IsNullOrWhiteSpace(contactIcon));
         Assert.False(string.IsNullOrWhiteSpace(aboutIcon));
         Assert.False(string.IsNullOrWhiteSpace(fallbackIcon));
 
-        Assert.NotEqual(customerIcon, aboutIcon);
-        Assert.NotEqual(customerIcon, fallbackIcon);
+        Assert.NotEqual(contactIcon, aboutIcon);
+        Assert.NotEqual(contactIcon, fallbackIcon);
         Assert.NotEqual(aboutIcon, fallbackIcon);
     }
 
@@ -89,6 +102,151 @@ public class MainLayoutTests
         Assert.Contains("ChangeLanguage(\"de-DE\")", content, StringComparison.Ordinal);
         Assert.Contains("ChangeLanguage(\"zh-CN\")", content, StringComparison.Ordinal);
         Assert.Contains("ResponsiveAutoMenuNav", content, StringComparison.Ordinal);
+    }
+
+    /// <summary>Restores the saved mode and passes both palettes to the framework provider.</summary>
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("light", false)]
+    [InlineData("dark", true)]
+    public async Task Theme_RestoresSavedModeAndConfiguresPalettes(string? stored, bool dark)
+    {
+        await using var context = CreateLayoutContext();
+        context.JSInterop.Setup<string?>("localStorage.getItem", "documentNavi.theme").SetResult(stored);
+
+        var layout = context.Render<global::DocumentNavi.Components.Layout.MainLayout>();
+        var bootstrap = layout.FindComponent<Stub<AppBootstrap>>();
+        layout.WaitForAssertion(() => Assert.Equal(dark, bootstrap.Instance.Parameters.Get(p => p.IsDarkMode)));
+        var theme = bootstrap.Instance.Parameters.Get(p => p.Theme);
+        Assert.NotNull(theme);
+        Assert.Equal(new PaletteLight { Primary = "#6d28d9" }.Primary, theme!.PaletteLight.Primary);
+        Assert.Equal(new PaletteDark { Primary = "#b590ff" }.Primary, theme.PaletteDark.Primary);
+        Assert.NotNull(layout.Find(dark ? ".lily-layout.lily-dark" : ".lily-layout.lily-light"));
+        Assert.False(layout.Find(".lily-theme-btn").HasAttribute("disabled"));
+    }
+
+    /// <summary>Switching updates the framework and layout and persists the new choice.</summary>
+    [Fact]
+    public async Task Theme_ToggleUpdatesProviderAndPersistsChoice()
+    {
+        await using var context = CreateLayoutContext();
+        context.JSInterop.Setup<string?>("localStorage.getItem", "documentNavi.theme").SetResult("dark");
+        var save = context.JSInterop.SetupVoid("localStorage.setItem", "documentNavi.theme", "light");
+        save.SetVoidResult();
+        var layout = context.Render<global::DocumentNavi.Components.Layout.MainLayout>();
+        var bootstrap = layout.FindComponent<Stub<AppBootstrap>>();
+        layout.WaitForAssertion(() => Assert.True(bootstrap.Instance.Parameters.Get(p => p.IsDarkMode)));
+
+        await layout.Find(".lily-theme-btn").ClickAsync(new());
+
+        Assert.False(bootstrap.Instance.Parameters.Get(p => p.IsDarkMode));
+        Assert.Single(save.Invocations);
+        Assert.NotNull(layout.Find(".lily-layout.lily-light"));
+    }
+
+    /// <summary>The switch cannot queue conflicting writes while a preference is being saved.</summary>
+    [Fact]
+    public async Task Theme_DisablesSwitchUntilSaveCompletes()
+    {
+        await using var context = CreateLayoutContext();
+        context.JSInterop.Setup<string?>("localStorage.getItem", "documentNavi.theme").SetResult(null);
+        var save = context.JSInterop.SetupVoid("localStorage.setItem", "documentNavi.theme", "dark");
+        var layout = context.Render<global::DocumentNavi.Components.Layout.MainLayout>();
+        var click = layout.Find(".lily-theme-btn").ClickAsync(new());
+
+        layout.WaitForAssertion(() => Assert.True(layout.Find(".lily-theme-btn").HasAttribute("disabled")));
+        Assert.True(layout.FindComponent<Stub<AppBootstrap>>().Instance.Parameters.Get(p => p.IsDarkMode));
+        save.SetVoidResult();
+        await click;
+        Assert.False(layout.Find(".lily-theme-btn").HasAttribute("disabled"));
+    }
+
+    /// <summary>Provider mode notifications also update the app shell.</summary>
+    [Fact]
+    public async Task Theme_ProviderModeChangeUpdatesShell()
+    {
+        await using var context = CreateLayoutContext();
+        context.JSInterop.Setup<string?>("localStorage.getItem", "documentNavi.theme").SetResult(null);
+        var layout = context.Render<global::DocumentNavi.Components.Layout.MainLayout>();
+        var bootstrap = layout.FindComponent<Stub<AppBootstrap>>();
+
+        await layout.InvokeAsync(() => bootstrap.Instance.Parameters.Get(p => p.IsDarkModeChanged).InvokeAsync(true));
+
+        Assert.True(bootstrap.Instance.Parameters.Get(p => p.IsDarkMode));
+        Assert.NotNull(layout.Find(".lily-layout.lily-dark"));
+    }
+
+    /// <summary>Storage failures leave switching available and show a warning.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Theme_StorageFailureKeepsSwitchUsableAndReportsWarning(bool failOnRead)
+    {
+        await using var context = CreateLayoutContext();
+        var read = context.JSInterop.Setup<string?>("localStorage.getItem", "documentNavi.theme");
+        if (failOnRead)
+            read.SetException(new JSException("Storage unavailable"));
+        else
+            read.SetResult(null);
+        var save = context.JSInterop.SetupVoid("localStorage.setItem", "documentNavi.theme", "dark");
+        save.SetException(new JSException("Storage unavailable"));
+        var layout = context.Render<global::DocumentNavi.Components.Layout.MainLayout>();
+        layout.WaitForAssertion(() => Assert.False(layout.Find(".lily-theme-btn").HasAttribute("disabled")));
+        if (failOnRead)
+            Assert.Contains("Layout.Theme.StorageUnavailable", layout.Markup, StringComparison.Ordinal);
+
+        await layout.Find(".lily-theme-btn").ClickAsync(new());
+
+        Assert.True(layout.FindComponent<Stub<AppBootstrap>>().Instance.Parameters.Get(p => p.IsDarkMode));
+        Assert.NotNull(layout.Find(".lily-layout.lily-dark"));
+        Assert.Contains("Layout.Theme.StorageUnavailable", layout.Markup, StringComparison.Ordinal);
+    }
+
+    /// <summary>The real session exposes a full antiforgery-protected logout POST.</summary>
+    [Fact]
+    public async Task Authentication_AuthenticatedUserCanSubmitLogout()
+    {
+        await using var context = CreateLayoutContext();
+        context.Services.AddSingleton<AntiforgeryStateProvider>(new TestAntiforgeryStateProvider());
+        var user = context.Services.GetRequiredService<CurrentUserService>();
+        user.SetPrincipal(new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, "alice")], "test")));
+
+        var layout = context.Render<global::DocumentNavi.Components.Layout.MainLayout>();
+        var form = layout.Find("form[action$='/authentication/logout']");
+        Assert.Equal("post", form.GetAttribute("method"));
+        Assert.Equal("false", form.GetAttribute("data-enhance"));
+        Assert.Equal("test-request-token", form.QuerySelector("input[name='__RequestVerificationToken']")?.GetAttribute("value"));
+    }
+
+    /// <summary>Anonymous users do not see a logout action.</summary>
+    [Fact]
+    public async Task Authentication_AnonymousUserHasNoLogoutForm()
+    {
+        await using var context = CreateLayoutContext();
+        var layout = context.Render<global::DocumentNavi.Components.Layout.MainLayout>();
+        Assert.Empty(layout.FindAll("form[action$='/authentication/logout']"));
+    }
+
+    private sealed class TestAntiforgeryStateProvider : AntiforgeryStateProvider
+    {
+        public override AntiforgeryRequestToken GetAntiforgeryToken() => new("test-request-token", "__RequestVerificationToken");
+    }
+
+    private static BunitContext CreateLayoutContext()
+    {
+        var context = new BunitContext();
+        context.JSInterop.Mode = JSRuntimeMode.Loose;
+        context.Services.AddLogging();
+        context.Services.AddMudServices();
+        context.Services.AddHttpClient();
+        context.Services.AddSingleton<MissingTranslationRecorder>();
+        context.Services.AddSingleton(sp => new LanguageService(new HttpClient(), sp.GetRequiredService<ILogger<LanguageService>>(), sp.GetRequiredService<MissingTranslationRecorder>(), true));
+        context.Services.AddSingleton(sp => new CurrentUserService(sp.GetRequiredService<IJSRuntime>()));
+        context.Services.AddScoped(sp => new Razor.Http.UserAuthenticatedHttpClient(new HttpClient(), sp.GetRequiredService<CurrentUserService>()));
+        context.Services.AddScoped<DocumentReviewQueueState>();
+        context.ComponentFactories.AddStub<AppBootstrap>(parameters => builder => builder.AddContent(0, parameters.Get(p => p.ChildContent)));
+        context.ComponentFactories.AddStub<ResponsiveAutoMenuNav>();
+        return context;
     }
 
     private static void SetTitle(Type itemType, object target, string title)

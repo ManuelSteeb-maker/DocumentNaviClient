@@ -232,6 +232,9 @@ public partial class DocumentReview
     /// <summary>Read model for a typed related document record.</summary>
     public sealed class ReadDocumentRelatedRecordDto
     {
+        /// <summary>
+        /// Gets or sets the unique identifier.
+        /// </summary>
         public Guid Id { get; set; }
         public string IdempotencyKey { get; set; } = string.Empty;
         public Guid DocumentId { get; set; }
@@ -288,6 +291,7 @@ public partial class DocumentReview
     [Inject] private DocumentReviewQueueState ReviewQueue { get; set; } = default!;
     [Inject] private DocumentWorkspaceContextState WorkspaceContext { get; set; } = default!;
     [Inject] private IAiCategoryProposalClient ProposalClient { get; set; } = default!;
+    [Inject] private IDocumentReviewGraphQlClient GraphQlReviewClient { get; set; } = default!;
     [Inject] private ILogger<DocumentReview> Logger { get; set; } = default!;
 
     private const string SettingName = "Documents.Review.AutoAdvance";
@@ -297,6 +301,10 @@ public partial class DocumentReview
     private ReviewWorkspace<DocumentReviewQueueItem>? workspace;
     private Razor.Components.TreeList.TreeList<ReadDocumentExtractedFieldDto>? lineItemsTree;
     private ReadDocumentExtractionDto? extraction;
+    private JsonElement? graphQlReview;
+    private bool graphQlReviewLoaded;
+    private bool graphQlLoading;
+    private string? graphQlError;
     private List<ReadDocumentCategoryDto> categories = [];
     private List<DocumentReviewQueueItem> queue = [];
     private List<ReadDocumentExtractionReviewEventDto> history = [];
@@ -1547,6 +1555,7 @@ public partial class DocumentReview
         if (requestedId == Guid.Empty) { ClearDocumentState(); return; }
         var generation = ++documentLoadGeneration;
         loading = true; errorMessage = null;
+        graphQlReview = null; graphQlReviewLoaded = false; graphQlLoading = false; graphQlError = null;
         try
         {
             var value = await SendAsync<ReadDocumentExtractionDto>($"api/Documents/{requestedId}/extraction", HttpMethod.Get);
@@ -1600,6 +1609,62 @@ public partial class DocumentReview
         catch (ReviewRequestException ex) { errorMessage = ErrorText(ex.Error); }
         catch (Exception) when (!disposed) { errorMessage = LanguageService.T("Documents.Extraction.LoadError"); }
         finally { if (generation == documentLoadGeneration) loading = false; }
+    }
+
+    private async Task LoadGraphQlReviewAsync()
+    {
+        if (!CanReview || DocumentId == Guid.Empty || graphQlLoading || disposed) return;
+
+        var requestedId = DocumentId;
+        graphQlLoading = true;
+        graphQlReview = null;
+        graphQlReviewLoaded = false;
+        graphQlError = null;
+        try
+        {
+            var review = await GraphQlReviewClient.LoadAsync(requestedId, lifetime.Token);
+            if (!disposed && requestedId == DocumentId)
+            {
+                graphQlReview = review;
+                graphQlReviewLoaded = true;
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            if (!disposed && requestedId == DocumentId)
+            {
+                graphQlError = ex.StatusCode switch
+                {
+                    HttpStatusCode.Unauthorized => LanguageService.T("Documents.Review.GraphQl.Unauthorized"),
+                    HttpStatusCode.Forbidden => LanguageService.T("Documents.Review.GraphQl.Forbidden"),
+                    _ => LanguageService.T("Documents.Review.GraphQl.LoadError")
+                };
+            }
+        }
+        catch (JsonException)
+        {
+            if (!disposed && requestedId == DocumentId)
+                graphQlError = LanguageService.T("Documents.Review.GraphQl.LoadError");
+        }
+        catch (InvalidOperationException)
+        {
+            if (!disposed && requestedId == DocumentId)
+                    graphQlError = LanguageService.T("Documents.Review.GraphQl.LoadError");
+                }
+                catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
+                {
+                    return;
+                }
+                catch (OperationCanceledException)
+                {
+                    if (!disposed && requestedId == DocumentId)
+                graphQlError = LanguageService.T("Documents.Review.GraphQl.LoadError");
+        }
+        finally
+        {
+            if (!disposed && requestedId == DocumentId)
+                graphQlLoading = false;
+        }
     }
 
     private async Task LoadProposalsAsync()

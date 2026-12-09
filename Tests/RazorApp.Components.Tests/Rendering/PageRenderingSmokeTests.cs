@@ -22,6 +22,11 @@ public class PageRenderingSmokeTests
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         RegisterDocumentNaviServices(ctx.Services);
         EnsureInitializedNavigationManager(ctx.Services, "https://DocumentNavi.test/");
+        ctx.Services.ConfigureHttpClientDefaults(http =>
+        {
+            http.ConfigureHttpClient(client => client.BaseAddress ??= new Uri("https://DocumentNavi.test/"));
+            http.ConfigurePrimaryHttpMessageHandler(() => new RegistrationSettingsHandler());
+        });
         SetTenantId(ctx.Services, "DocumentNavi");
 
         var markups = new[]
@@ -38,6 +43,24 @@ public class PageRenderingSmokeTests
         };
 
         Assert.All(markups, markup => Assert.False(string.IsNullOrWhiteSpace(markup)));
+    }
+
+    /// <summary>The host login page starts a full OIDC challenge without collecting credentials.</summary>
+    [Fact]
+    public async Task LoginPage_RendersPasswordlessChallenge()
+    {
+        await using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        RegisterDocumentNaviServices(ctx.Services);
+        EnsureInitializedNavigationManager(ctx.Services, "https://documentnavi.test/");
+        SetTenantId(ctx.Services, "DocumentNavi");
+
+        var page = ctx.Render<global::DocumentNavi.Components.Pages.Login>();
+        var link = page.Find("a");
+        Assert.Equal("https://documentnavi.test/authentication/login", link.GetAttribute("href"));
+        Assert.Equal("false", link.GetAttribute("data-enhance-nav"));
+        Assert.Empty(page.FindAll("input"));
+        Assert.Empty(page.FindAll("form"));
     }
 
     private static void SetTenantId(IServiceProvider services, string tenantId)
@@ -81,6 +104,18 @@ public class PageRenderingSmokeTests
     /// <summary>
     /// Initialized navigation manager for rendering tests.
     /// </summary>
+    private sealed class RegistrationSettingsHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var response = new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent("{\"multiTenantEnabled\":false,\"registrationMode\":\"CreateTenant\"}", System.Text.Encoding.UTF8, "application/json")
+            };
+            return Task.FromResult(response);
+        }
+    }
+
     private sealed class TestNavigationManager : NavigationManager
     {
         /// <summary>

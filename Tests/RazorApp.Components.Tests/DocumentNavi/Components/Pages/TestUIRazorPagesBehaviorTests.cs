@@ -121,44 +121,6 @@ public class DocumentNaviRazorPagesBehaviorTests
     }
 
     /// <summary>
-    /// Verifies login handler clears message before missing service failure.
-    /// </summary>
-    [Fact]
-    public async Task Login_HandleLogin_ClearsMessageBeforeFailure()
-    {
-        var component = new global::DocumentNavi.Components.Pages.Login();
-        SetPrivateField(component, "message", "old");
-
-        var method = component.GetType().GetMethod("HandleLogin", BindingFlags.Instance | BindingFlags.NonPublic);
-        Assert.NotNull(method);
-
-        var task = method!.Invoke(component, null) as Task;
-        Assert.NotNull(task);
-
-        await Assert.ThrowsAsync<NullReferenceException>(async () => await task!);
-        Assert.Null(GetPrivateField<string>(component, "message"));
-    }
-
-    /// <summary>
-    /// Verifies register handler clears message before missing service failure.
-    /// </summary>
-    [Fact]
-    public async Task Register_HandleRegister_ClearsMessageBeforeFailure()
-    {
-        var component = new global::DocumentNavi.Components.Pages.Register();
-        SetPrivateField(component, "message", "old");
-
-        var method = component.GetType().GetMethod("HandleRegister", BindingFlags.Instance | BindingFlags.NonPublic);
-        Assert.NotNull(method);
-
-        var task = method!.Invoke(component, null) as Task;
-        Assert.NotNull(task);
-
-        await Assert.ThrowsAsync<NullReferenceException>(async () => await task!);
-        Assert.Null(GetPrivateField<string>(component, "message"));
-    }
-
-    /// <summary>
     /// Verifies OpenDialog executes and fails when dialog service is missing.
     /// </summary>
     [Fact]

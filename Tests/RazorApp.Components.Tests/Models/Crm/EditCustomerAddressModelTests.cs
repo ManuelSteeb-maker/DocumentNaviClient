@@ -1,11 +1,11 @@
-﻿using DocumentNavi.Models.Crm.Customer;
+﻿using DocumentNavi.Models.Crm.Contact;
 
 namespace RazorApp.Components.Tests.Models.Crm;
 
 /// <summary>
-/// Unit tests for <see cref="EditCustomerAddressModel"/>.
+/// Unit tests for <see cref="EditContactAddressModel"/>.
 /// </summary>
-public sealed class EditCustomerAddressModelTests
+public sealed class EditContactAddressModelTests
 {
     /// <summary>
     /// Verifies that the default constructor initializes all string properties to
@@ -16,11 +16,11 @@ public sealed class EditCustomerAddressModelTests
     public void Constructor_Default_InitializesPropertiesWithDefaults()
     {
         // Arrange & Act
-        var model = new EditCustomerAddressModel();
+        var model = new EditContactAddressModel();
 
         // Assert
         Assert.Equal(Guid.Empty, model.Id);
-        Assert.Equal(Guid.Empty, model.CustomerId);
+        Assert.Equal(Guid.Empty, model.ContactId);
         Assert.Equal(Guid.Empty, model.AddressTypeId);
         Assert.Equal(string.Empty, model.Street);
         Assert.Equal(string.Empty, model.HouseNumber);
@@ -38,7 +38,7 @@ public sealed class EditCustomerAddressModelTests
     public void Constructor_Default_ReturnsInstanceAssignableToBaseAndInterface()
     {
         // Arrange & Act
-        var model = new EditCustomerAddressModel();
+        var model = new EditContactAddressModel();
 
         // Assert
         Assert.NotNull(model);
@@ -52,8 +52,8 @@ public sealed class EditCustomerAddressModelTests
     public void Constructor_Default_CreatesIndependentInstances()
     {
         // Arrange & Act
-        var first = new EditCustomerAddressModel();
-        var second = new EditCustomerAddressModel();
+        var first = new EditContactAddressModel();
+        var second = new EditContactAddressModel();
 
         // Assert
         Assert.NotSame(first, second);
