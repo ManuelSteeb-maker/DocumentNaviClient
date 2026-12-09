@@ -20,8 +20,8 @@
 ### For Frontend Developers (Building Features)
 1. **Setup components**: Use `GenericGrid` for lists, `GenericEdit` for forms
 2. **Understand services**: [RazorClientComponents](../../Framework/RazorClientComponents/README.md) – AuthenticationService, LanguageService, TokenAuthMessageHandler
-3. **Call backend**: Services automatically inject JWT token in HTTP requests to [CRM Backend](../backend/README.md)
-4. **Deploy locally**: See [Installation](#installation) and [Configuration](#konfiguration)
+3. **Call backend**: Framework CRUD/CQRS services and the scoped `UserAuthenticatedHttpClient` attach the current session token to API requests.
+4. **Deploy locally**: See [Installation](#installation), [Configuration](#konfiguration), and [Authentication & Token Flow](#authentication--token-flow).
 
 ### For UI Designers (Styling & UX)
 1. **Component library**: Built on [MudBlazor](https://mudblazor.com/) – styling, themes, layout
@@ -311,7 +311,7 @@ Both use:
    +- Calls: IGridDataProvider.GetAsync("contacts", filter, page, etc.)
 4. ServiceHttpClient (IGridDataProvider)
    +- HTTP GET /api/contacts?filter=&page=1&pageSize=50
-   +- TokenAuthMessageHandler injects Bearer token
+   +- Scoped request authorization attaches Bearer token
 5. CRM Backend ContactsController.GetWithFilter()
    +- Calls: ContactService.GetWithFilterAsync()
    +- Uses: GenericService CRUD + filtering
@@ -332,7 +332,7 @@ Both use:
    +- Validates local (required fields)
    +- HTTP POST /api/contacts
    +- Body: CreateContactDto
-   +- TokenAuthMessageHandler injects Bearer token
+   +- Scoped request authorization attaches Bearer token
 5. CRM Backend ContactsController.Create()
    +- CreateContactDto validated by FluentValidation
    +- Mapped to Contact entity
@@ -347,21 +347,26 @@ Both use:
 
 ### Authentication & Token Flow
 
+The earlier architecture diagrams are historical; their references to `TokenAuthMessageHandler` do not describe the current authenticated transport.
+
+DocumentNavi uses Keycloak authorization code with PKCE. The `/login` page starts the host challenge at `/authentication/login`; Keycloak collects credentials. Tokens stay in a Data Protection-protected Redis ticket, and the browser receives an HttpOnly session cookie. The circuit-scoped provider acquires and refreshes access tokens for API and SignalR calls. Logout is an antiforgery-protected POST to `/authentication/logout`, which removes the local ticket and initiates Keycloak logout.
+
+For authenticated deployments configure:
+
+- `Keycloak:Authority` (HTTPS realm issuer), `Keycloak:ClientId`, and `Keycloak:ClientSecret` (from a secret provider).
+- `ConnectionStrings:Redis` with TLS and authentication, and `DataProtection:KeyRingPath` pointing to a durable key ring shared by all instances. Protect the key ring at rest and use the same `DocumentNavi` Data Protection application name across instances.
+- HTTPS API and SignalR origins. Configure the confidential Keycloak client for Standard Flow with S256 PKCE, the exact `/signin-oidc` callback and post-logout URI, and an API audience mapper matching the backend's audience.
+- Trusted reverse-proxy forwarded headers and circuit affinity when required. Verify a real interactive circuit, Redis failover, Keycloak, and the API before deployment. Session revocation is not broadcast immediately to idle circuits or existing remote SignalR connections; an issued API token may remain valid until expiry.
+
+The Visual Studio `Container (Dockerfile)` launch profile uses `https://localhost:32776` (HTTP: `http://localhost:32777`). Register `https://localhost:32776/signin-oidc` as a valid redirect URI and `https://localhost:32776/signout-callback-oidc` as a valid post-logout redirect URI for the Keycloak client. These settings apply to that launch profile only; other hosts and paths need their own exact URIs.
+
+`Auth:DisableAuth` is honored only in the ASP.NET Core `Development` environment, where the framework initializes the configured development user. The API must separately enable its own development bypass. In every other environment OIDC settings are required. Do not commit the client secret, Redis credential, or Data Protection keys. The configuration debug view is not logged because it can contain secrets.
+
+Use the scoped `UserAuthenticatedHttpClient` for custom API calls; the factory-created `AuthenticatedClient` is only a transport and does not add a user token. Never place tokens in browser storage or URLs. The backend remains responsible for authorization and tenant resolution.
+
 \\\
-1. DocumentNavi page loads
-2. AuthenticationService checks localStorage for JWT token
-3. If no token:
-   +- Redirect to Keycloak login page
-4. User enters credentials (LDAP, database, etc.)
-5. Keycloak issues JWT token
-6. Token stored in localStorage
-7. AuthenticationService sets CurrentUser from token claims
-   +- sub (user ID)
-   +- email
-   +- name
-   +- roles
-8. All subsequent HTTP requests:
-   +- TokenAuthMessageHandler injects: Authorization: Bearer {token}
+8. Framework clients attach the current session token to API requests:
+   +- Scoped request authorization adds: Authorization: Bearer {token}
 9. CRM Backend validates token
    +- Creates ICurrentUser context
    +- Available to services: CreatedBy, permissions checks

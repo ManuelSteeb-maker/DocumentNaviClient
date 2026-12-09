@@ -1,4 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Razor.Http;
 using Razor.Services;
 using System.Net;
 using System.Text;
@@ -32,9 +34,7 @@ public sealed class DocumentReviewQueueStateTests
             }))));
         });
 
-        var state = new DocumentReviewQueueState(
-            context.Services.GetRequiredService<CurrentUserService>(),
-            context.Services.GetRequiredService<IHttpClientFactory>());
+        var state = CreateState(context.Services);
 
         state.Update([new KeyValuePair<string, int>("Pending", 7)]);
 
@@ -66,9 +66,7 @@ public sealed class DocumentReviewQueueStateTests
             }))));
         });
 
-        var state = new DocumentReviewQueueState(
-            context.Services.GetRequiredService<CurrentUserService>(),
-            context.Services.GetRequiredService<IHttpClientFactory>());
+        var state = CreateState(context.Services);
 
         await state.RefreshAsync();
 
@@ -85,6 +83,7 @@ public sealed class DocumentReviewQueueStateTests
               "facetCounts": { "Pending": 4 }
             }
             """;
+        string? authorization = null;
 
         await using var context = await global::RazorApp.Components.Tests.DocumentNavi.Components.Pages.Crm.DocumentsRazorTests.CreateContext("admin", services =>
         {
@@ -98,6 +97,7 @@ public sealed class DocumentReviewQueueStateTests
                     };
                 }
 
+                authorization = request.Headers.Authorization?.ToString();
                 return new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = new StringContent(payload, Encoding.UTF8, "application/json")
@@ -105,13 +105,25 @@ public sealed class DocumentReviewQueueStateTests
             }))));
         });
 
-        var state = new DocumentReviewQueueState(
-            context.Services.GetRequiredService<CurrentUserService>(),
-            context.Services.GetRequiredService<IHttpClientFactory>());
+        var state = CreateState(context.Services);
 
         await state.RefreshAsync();
 
         Assert.Equal(4, state.PendingCount);
+        Assert.Equal("Bearer session-token", authorization);
+    }
+
+    private static DocumentReviewQueueState CreateState(IServiceProvider services)
+    {
+        var user = services.GetRequiredService<CurrentUserService>();
+        var transport = services.GetRequiredService<IHttpClientFactory>().CreateClient("AuthenticatedClient");
+        return new DocumentReviewQueueState(user, new UserAuthenticatedHttpClient(transport, user, new TestTokenProvider()),
+            services.GetRequiredService<ILogger<DocumentReviewQueueState>>());
+    }
+
+    private sealed class TestTokenProvider : IUserAccessTokenProvider
+    {
+        public Task<string?> GetAccessTokenAsync(CancellationToken cancellationToken = default) => Task.FromResult<string?>("session-token");
     }
 
     private sealed class FixedClientFactory : IHttpClientFactory

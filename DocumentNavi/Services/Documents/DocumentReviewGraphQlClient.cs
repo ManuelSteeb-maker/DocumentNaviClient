@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Razor.Http;
 
 namespace DocumentNavi.Services.Documents;
 
@@ -15,7 +16,7 @@ public interface IDocumentReviewGraphQlClient
 }
 
 /// <summary>Authenticated HTTP client for the read-only document review GraphQL query.</summary>
-public sealed class DocumentReviewGraphQlClient(IHttpClientFactory httpClientFactory) : IDocumentReviewGraphQlClient
+public sealed class DocumentReviewGraphQlClient(UserAuthenticatedHttpClient httpClient) : IDocumentReviewGraphQlClient
 {
     private const string Query = """
         query DocumentReview($documentId: UUID!, $includeSourceText: Boolean! = false) {
@@ -101,7 +102,7 @@ public sealed class DocumentReviewGraphQlClient(IHttpClientFactory httpClientFac
             Content = JsonContent.Create(new { query = Query, variables = new { documentId, includeSourceText = false } })
         };
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-        using var response = await httpClientFactory.CreateClient("AuthenticatedClient").SendAsync(request, cancellationToken);
+        using var response = await httpClient.SendAsync(request, cancellationToken);
         response.EnsureSuccessStatusCode();
 
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);

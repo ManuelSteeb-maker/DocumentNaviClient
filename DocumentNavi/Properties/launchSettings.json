@@ -34,7 +34,9 @@
         "HttpClients__GridDataClient__BaseAddress": "https://crm.api:8080"
       },
       "containerRunArguments": "--network dockercompose2713662019624882418_auth-network",
-      "publishAllPorts": true,
+      "publishAllPorts": false,
+      "httpPort": 32777,
+      "sslPort": 32776,
       "useSSL": true
     }
   },

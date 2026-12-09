@@ -611,6 +611,8 @@ public sealed class DocumentsRazorTests
         context.Services.AddHttpClient("AuthenticatedClient")
             .ConfigureHttpClient(client => client.BaseAddress ??= new Uri("https://localhost/"))
             .ConfigurePrimaryHttpMessageHandler(() => new AuthorizationCheckHandler());
+        context.Services.AddScoped<TestSessionTokenProvider>();
+        context.Services.AddScoped<IUserAccessTokenProvider>(sp => sp.GetRequiredService<TestSessionTokenProvider>());
 
         context.Services.AddSingleton<IOptions<DocumentUploadOptions>>(Options.Create(new DocumentUploadOptions()));
         configure?.Invoke(context.Services);
@@ -688,9 +690,17 @@ public sealed class DocumentsRazorTests
         });
 
         var token = $"{Base64Url("""{"alg":"none","typ":"JWT"}""")}.{Base64Url(payload)}.";
+        context.Services.GetRequiredService<TestSessionTokenProvider>().Token = token;
         var currentUser = context.Services.GetRequiredService<CurrentUserService>();
         await currentUser.SetAuthenticatedAsync(token, token, "document-tests");
         Assert.True(currentUser.IsAuthenticated);
         Assert.True(currentUser.HasRole(role));
+    }
+
+    private sealed class TestSessionTokenProvider : IUserAccessTokenProvider
+    {
+        public string? Token { get; set; }
+
+        public Task<string?> GetAccessTokenAsync(CancellationToken cancellationToken = default) => Task.FromResult(Token);
     }
 }

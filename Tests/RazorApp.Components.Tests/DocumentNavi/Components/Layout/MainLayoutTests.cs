@@ -2,6 +2,7 @@ using Bunit;
 using Bunit.TestDoubles;
 using DocumentNavi.Services.Documents;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
@@ -11,6 +12,7 @@ using Razor.Components;
 using Razor.Components.Layout;
 using Razor.Services;
 using System.Reflection;
+using System.Security.Claims;
 
 namespace RazorApp.Components.Tests.DocumentNavi.Components.Layout;
 
@@ -200,6 +202,36 @@ public class MainLayoutTests
         Assert.Contains("Layout.Theme.StorageUnavailable", layout.Markup, StringComparison.Ordinal);
     }
 
+    /// <summary>The real session exposes a full antiforgery-protected logout POST.</summary>
+    [Fact]
+    public async Task Authentication_AuthenticatedUserCanSubmitLogout()
+    {
+        await using var context = CreateLayoutContext();
+        context.Services.AddSingleton<AntiforgeryStateProvider>(new TestAntiforgeryStateProvider());
+        var user = context.Services.GetRequiredService<CurrentUserService>();
+        user.SetPrincipal(new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, "alice")], "test")));
+
+        var layout = context.Render<global::DocumentNavi.Components.Layout.MainLayout>();
+        var form = layout.Find("form[action$='/authentication/logout']");
+        Assert.Equal("post", form.GetAttribute("method"));
+        Assert.Equal("false", form.GetAttribute("data-enhance"));
+        Assert.Equal("test-request-token", form.QuerySelector("input[name='__RequestVerificationToken']")?.GetAttribute("value"));
+    }
+
+    /// <summary>Anonymous users do not see a logout action.</summary>
+    [Fact]
+    public async Task Authentication_AnonymousUserHasNoLogoutForm()
+    {
+        await using var context = CreateLayoutContext();
+        var layout = context.Render<global::DocumentNavi.Components.Layout.MainLayout>();
+        Assert.Empty(layout.FindAll("form[action$='/authentication/logout']"));
+    }
+
+    private sealed class TestAntiforgeryStateProvider : AntiforgeryStateProvider
+    {
+        public override AntiforgeryRequestToken GetAntiforgeryToken() => new("test-request-token", "__RequestVerificationToken");
+    }
+
     private static BunitContext CreateLayoutContext()
     {
         var context = new BunitContext();
@@ -210,7 +242,8 @@ public class MainLayoutTests
         context.Services.AddSingleton<MissingTranslationRecorder>();
         context.Services.AddSingleton(sp => new LanguageService(new HttpClient(), sp.GetRequiredService<ILogger<LanguageService>>(), sp.GetRequiredService<MissingTranslationRecorder>(), true));
         context.Services.AddSingleton(sp => new CurrentUserService(sp.GetRequiredService<IJSRuntime>()));
-        context.Services.AddSingleton<DocumentReviewQueueState>();
+        context.Services.AddScoped(sp => new Razor.Http.UserAuthenticatedHttpClient(new HttpClient(), sp.GetRequiredService<CurrentUserService>()));
+        context.Services.AddScoped<DocumentReviewQueueState>();
         context.ComponentFactories.AddStub<AppBootstrap>(parameters => builder => builder.AddContent(0, parameters.Get(p => p.ChildContent)));
         context.ComponentFactories.AddStub<ResponsiveAutoMenuNav>();
         return context;

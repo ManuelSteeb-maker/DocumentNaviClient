@@ -1,6 +1,10 @@
 using DocumentNavi.Services.Documents;
+using Microsoft.JSInterop;
 using Moq;
+using Razor.Http;
+using Razor.Services;
 using System.Net;
+using System.Security.Claims;
 using System.Text.Json;
 
 namespace RazorApp.UnitTests.DocumentNavi.Services.Documents;
@@ -23,9 +27,8 @@ public sealed class DocumentReviewGraphQlClientTests
             return JsonResponse("""{"data":{"documentReview":{"id":"d2a4e7a9-5726-44d1-9465-7dbb2a954fb5","documentId":"f0b887b9-84d0-41d7-87a3-e6ceaf40d414","fields":{"totalCount":1,"items":[{"fieldKey":"InvoiceNumber","value":"INV-42"}]}}}}""");
         });
         using var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://crm.example/api/") };
-        var factory = new Mock<IHttpClientFactory>();
-        factory.Setup(value => value.CreateClient("AuthenticatedClient")).Returns(httpClient);
-        var client = new DocumentReviewGraphQlClient(factory.Object);
+        using var authenticatedClient = CreateAuthenticatedClient(httpClient);
+        var client = new DocumentReviewGraphQlClient(authenticatedClient);
 
         var review = await client.LoadAsync(documentId);
 
@@ -34,6 +37,8 @@ public sealed class DocumentReviewGraphQlClientTests
         Assert.NotNull(capturedRequest);
         Assert.Equal(HttpMethod.Post, capturedRequest!.Method);
         Assert.Equal(new Uri("https://crm.example/api/graphql"), capturedRequest.RequestUri);
+        Assert.Equal("Bearer", capturedRequest.Headers.Authorization?.Scheme);
+        Assert.Equal("session-token", capturedRequest.Headers.Authorization?.Parameter);
         Assert.Contains(capturedRequest.Headers.Accept, header => header.MediaType == "application/json");
         Assert.Equal("application/json", capturedContentType);
 
@@ -50,9 +55,8 @@ public sealed class DocumentReviewGraphQlClientTests
     {
         var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(JsonResponse("""{"data":{"documentReview":null},"errors":[{"message":"query failed"}]}""")));
         using var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://crm.example/") };
-        var factory = new Mock<IHttpClientFactory>();
-        factory.Setup(value => value.CreateClient("AuthenticatedClient")).Returns(httpClient);
-        var client = new DocumentReviewGraphQlClient(factory.Object);
+        using var authenticatedClient = CreateAuthenticatedClient(httpClient);
+        var client = new DocumentReviewGraphQlClient(authenticatedClient);
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => client.LoadAsync(Guid.NewGuid()));
 
@@ -64,13 +68,21 @@ public sealed class DocumentReviewGraphQlClientTests
     {
         var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(JsonResponse("""{"data":{"documentReview":null}}""")));
         using var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://crm.example/") };
-        var factory = new Mock<IHttpClientFactory>();
-        factory.Setup(value => value.CreateClient("AuthenticatedClient")).Returns(httpClient);
-        var client = new DocumentReviewGraphQlClient(factory.Object);
+        using var authenticatedClient = CreateAuthenticatedClient(httpClient);
+        var client = new DocumentReviewGraphQlClient(authenticatedClient);
 
         var review = await client.LoadAsync(Guid.NewGuid());
 
         Assert.Null(review);
+    }
+
+    private static UserAuthenticatedHttpClient CreateAuthenticatedClient(HttpClient httpClient)
+    {
+        var user = new CurrentUserService(Mock.Of<IJSRuntime>());
+        user.SetPrincipal(new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, "alice")], "test")));
+        var provider = new Mock<IUserAccessTokenProvider>();
+        provider.Setup(p => p.GetAccessTokenAsync(It.IsAny<CancellationToken>())).ReturnsAsync("session-token");
+        return new UserAuthenticatedHttpClient(httpClient, user, provider.Object);
     }
 
     private static HttpResponseMessage JsonResponse(string json) => new(HttpStatusCode.OK)

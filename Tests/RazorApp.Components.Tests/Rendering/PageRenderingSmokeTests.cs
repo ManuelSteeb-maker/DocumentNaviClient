@@ -45,6 +45,24 @@ public class PageRenderingSmokeTests
         Assert.All(markups, markup => Assert.False(string.IsNullOrWhiteSpace(markup)));
     }
 
+    /// <summary>The host login page starts a full OIDC challenge without collecting credentials.</summary>
+    [Fact]
+    public async Task LoginPage_RendersPasswordlessChallenge()
+    {
+        await using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        RegisterDocumentNaviServices(ctx.Services);
+        EnsureInitializedNavigationManager(ctx.Services, "https://documentnavi.test/");
+        SetTenantId(ctx.Services, "DocumentNavi");
+
+        var page = ctx.Render<global::DocumentNavi.Components.Pages.Login>();
+        var link = page.Find("a");
+        Assert.Equal("https://documentnavi.test/authentication/login", link.GetAttribute("href"));
+        Assert.Equal("false", link.GetAttribute("data-enhance-nav"));
+        Assert.Empty(page.FindAll("input"));
+        Assert.Empty(page.FindAll("form"));
+    }
+
     private static void SetTenantId(IServiceProvider services, string tenantId)
     {
         var languageService = services.GetService(typeof(Razor.Services.LanguageService));

@@ -373,3 +373,5 @@ nuget.config
 /Docs/Epic_Frontend_Steps
 /crm-api-http.nettrace
 *.nettrace
+/DocumentNavi/certs
+/DocumentNavi/CdotnetDataProtectionKeys

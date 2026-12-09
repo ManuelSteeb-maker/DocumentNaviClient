@@ -1,4 +1,5 @@
 @using Razor.Components
+@using Razor.Components.Authentication
 @using Razor.Navigation
 @inherits LayoutComponentBase
 @inject Razor.Services.LanguageService Lang
@@ -20,6 +21,10 @@
 
 				<nav class="lily-nav" aria-label="@Lang.T("Layout.Navigation.Primary")">
 					<ResponsiveAutoMenuNav LinkClass="lily-nav-link" TextResolver="@ResolveMenuText" IconResolver="@IconResolver" />
+					@if (CurrentUser.IsAuthenticated && !CurrentUser.IsDevelopmentAuthentication)
+					{
+						<LogoutForm />
+					}
 					<div class="lily-lang-switch">
 						<button type="button" class="lily-lang-btn @(Lang.CurrentLanguage == "de-DE" ? "active" : "")" @onclick='() => ChangeLanguage("de-DE")'>DE</button>
 						<button type="button" class="lily-lang-btn @(Lang.CurrentLanguage == "zh-CN" ? "active" : "")" @onclick='() => ChangeLanguage("zh-CN")'>中文</button>
