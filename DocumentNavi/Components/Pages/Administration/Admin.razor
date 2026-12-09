@@ -7,7 +7,7 @@
 
 <section class="lily-section">
     <h1>@LanguageService.T("Admin.Title")</h1>
-    <PermissionGatePanel HasAccess='@(CurrentUser.IsAuthenticated && CurrentUser.HasRole("admin"))'>
+    <PermissionGatePanel HasAccess=@_hasAdminAccess>
         <DeniedContent>
             <p>@LanguageService.T("Admin.AccessDenied")</p>
         </DeniedContent>
@@ -20,3 +20,14 @@
         </ChildContent>
     </PermissionGatePanel>
 </section>
+@code
+{
+    private bool _hasAdminAccess;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _hasAdminAccess =
+            CurrentUser.IsAuthenticated &&
+            await CurrentUser.IsInRole("admin");
+    }
+}

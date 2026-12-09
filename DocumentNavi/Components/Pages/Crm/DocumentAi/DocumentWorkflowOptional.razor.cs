@@ -56,7 +56,7 @@ public partial class DocumentWorkflowOptional
 
     private Guid loadedDocumentId;
 
-    private bool CanAccessWorkflow => CurrentUser.IsAuthenticated && CurrentUser.HasRole("admin");
+    private bool CanAccessWorkflow { get; set; }
     private bool CanSearchWorkflow => CanAccessWorkflow && !searchingWorkflow && !string.IsNullOrWhiteSpace(workflowSearchText);
     private IReadOnlyList<ReadDocumentPartyMatchDto> PartyCandidates => partyMatches?.Matches ?? [];
     private IReadOnlyList<ReadDocumentPartyNewContactProposalDto> PartyNewContactrProposals => partyMatches?.NewContactProposals ?? [];
@@ -77,6 +77,7 @@ public partial class DocumentWorkflowOptional
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
     {
+        CanAccessWorkflow = CurrentUser.IsAuthenticated && await CurrentUser.IsInRole("admin");
         await base.OnInitializedAsync();
         ApiErrors.ExceptionCaptured += CaptureApiErrorAsync;
     }

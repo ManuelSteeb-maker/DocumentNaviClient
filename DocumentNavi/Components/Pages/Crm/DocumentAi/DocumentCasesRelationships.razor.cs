@@ -57,7 +57,7 @@ public partial class DocumentCasesRelationships
 
     private Guid loadedDocumentId;
 
-    private bool CanAccessWorkflow => CurrentUser.IsAuthenticated && CurrentUser.HasRole("admin");
+    private bool CanAccessWorkflow { get; set; }
     private bool hasSelection => DocumentId != Guid.Empty;
     private bool CanSearch => CanAccessWorkflow && !searching && !string.IsNullOrWhiteSpace(searchText);
     private ReadDocumentPaymentDto? CurrentPayment => selectedPaymentId is { } id
@@ -87,6 +87,7 @@ public partial class DocumentCasesRelationships
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
     {
+        CanAccessWorkflow = CurrentUser.IsAuthenticated && await CurrentUser.IsInRole("admin");
         await base.OnInitializedAsync();
     }
 

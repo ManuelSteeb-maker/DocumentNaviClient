@@ -234,6 +234,6 @@ public sealed class DocumentCategoryRazorTests
         var currentUser = context.Services.GetRequiredService<CurrentUserService>();
         await currentUser.SetAuthenticatedAsync(token, token, "category-tests");
         Assert.True(currentUser.IsAuthenticated);
-        Assert.True(currentUser.HasRole(role));
+        Assert.True(await currentUser.IsInRole(role));
     }
 }

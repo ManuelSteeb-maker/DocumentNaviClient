@@ -26,7 +26,7 @@ public sealed class DocumentReviewQueueState(CurrentUserService currentUser, Use
     /// <summary>Loads counts through the authenticated HTTP client and keeps unavailable capability distinct from numeric zero.</summary>
     public async Task RefreshAsync(CancellationToken cancellationToken = default)
     {
-        if (!currentUser.IsAuthenticated || !currentUser.HasRole("admin"))
+        if (!currentUser.IsAuthenticated || !await currentUser.IsInRole("admin"))
         {
             SetPendingCount(null);
             return;
@@ -49,7 +49,7 @@ public sealed class DocumentReviewQueueState(CurrentUserService currentUser, Use
             if (string.IsNullOrWhiteSpace(body)) return;
 
             var queue = JsonSerializer.Deserialize<DocumentReviewQueueResponse>(body, JsonSerializerOptions.Web);
-            if (queue is not null && authorizationVersion == currentUser.AuthorizationVersion && currentUser.IsAuthenticated && currentUser.HasRole("admin")) Update(queue.FacetCounts);
+            if (queue is not null && authorizationVersion == currentUser.AuthorizationVersion && currentUser.IsAuthenticated && await currentUser.IsInRole("admin")) Update(queue.FacetCounts);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or UnauthorizedAccessException or InvalidOperationException)

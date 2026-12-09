@@ -694,7 +694,7 @@ public sealed class DocumentsRazorTests
         var currentUser = context.Services.GetRequiredService<CurrentUserService>();
         await currentUser.SetAuthenticatedAsync(token, token, "document-tests");
         Assert.True(currentUser.IsAuthenticated);
-        Assert.True(currentUser.HasRole(role));
+        Assert.True(await currentUser.IsInRole(role));
     }
 
     private sealed class TestSessionTokenProvider : IUserAccessTokenProvider

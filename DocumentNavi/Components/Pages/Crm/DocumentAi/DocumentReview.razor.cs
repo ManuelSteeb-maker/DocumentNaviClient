@@ -560,7 +560,7 @@ public partial class DocumentReview
     private bool HasSegments => segments.Count > 0;
     private bool HasSegmentWarnings => segmentResult?.HasOverlapWarning == true || segmentResult?.HasMixedReviewState == true || segments.Any(s => s.HasBoundaryWarning || s.OverlapState == DocumentSegmentOverlapState.Warning);
 
-    private bool CanReview => CurrentUser.IsAuthenticated && (CurrentUser.HasRole("admin") || _hasDocumentReviewPermission);
+    private bool CanReview { get; set; }
     private bool HasLoadedDocument => DocumentId != Guid.Empty && loadedDocumentId == DocumentId && extraction?.DocumentId == DocumentId;
     private bool Locked => loading || !HasLoadedDocument || extraction?.ApprovalStatus != DocumentApprovalStatus.Pending;
     private bool HasXmlEvidence => extraction?.Fields.Any(f => !string.IsNullOrWhiteSpace(f.XmlPath)) == true;
@@ -1134,6 +1134,7 @@ public partial class DocumentReview
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
     {
+        CanReview = CurrentUser.IsAuthenticated && (await CurrentUser.IsInRole("admin") || _hasDocumentReviewPermission);
         _hasDocumentReviewPermission = await CurrentUser.HasPermission("DocumentReview");
         await base.OnInitializedAsync();
     }

@@ -3,11 +3,12 @@ namespace DocumentNavi.Components.Pages.Masterdata.AiPrompt;
 /// <summary>Admin management of AI prompt categories.</summary>
 public partial class AiPromptCategories
 {
-    private bool CanManageCategories => CurrentUser.IsAuthenticated && CurrentUser.HasRole("admin");
+    private bool CanManageCategories { get; set; }
 
     /// <summary>Refreshes localized text and user state when they change.</summary>
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
+        CanManageCategories = CurrentUser.IsAuthenticated && await CurrentUser.IsInRole("admin");
         LanguageService.OnChange += RefreshPage;
         CurrentUser.OnChange += RefreshPage;
     }

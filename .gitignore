@@ -378,3 +378,4 @@ nuget.config
 /DocumentNavi/certs/ca.crt
 /DocumentNavi/certs/redis.crt
 /DocumentNavi/certs/redis.key
+/session-state/files

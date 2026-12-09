@@ -2,7 +2,6 @@
 @using Razor.Components.Common
 @using Razor.Components.Shared
 @using Microsoft.AspNetCore.Authorization
-@attribute [Menu("Nav.Home", Order = 1)]
 @attribute [AllowAnonymous]
 @inherits Base
 
@@ -20,16 +19,15 @@
         <div class="lily-home-grid">
             @if (CurrentUser.IsAuthenticated)
             {
-                @if (CurrentUser.HasRole("admin"))
-                {
+                <ComponentAuthorize HasPermission="@(HasAccess ? "" : "DocumentRead")">
                     <a class="lily-home-card" href="/crm/documents">
                         <span class="lily-home-card-icon" aria-hidden="true"><MudIcon Icon="@Icons.Material.Filled.Description" /></span>
                         <span class="lily-home-card-title">@LanguageService.T("Nav.Documents")</span>
                         <span class="lily-home-card-description">@LanguageService.T("Home.DocumentNavi.Documents.Description")</span>
                         <span class="lily-home-card-arrow" aria-hidden="true"><MudIcon Icon="@Icons.Material.Filled.ArrowForward" /></span>
                     </a>
-                }
-                <ComponentAuthorize HasPermission="@(CurrentUser.HasRole("admin") ? "" : "DocumentReview")">
+                </ComponentAuthorize>
+                <ComponentAuthorize HasPermission="@(HasAccess ? "" : "DocumentReview")">
                     <a class="lily-home-card" href="/crm/documents/review">
                         <span class="lily-home-card-icon" aria-hidden="true"><MudIcon Icon="@Icons.Material.Filled.FactCheck" /></span>
                         <span class="lily-home-card-title">@LanguageService.T("Nav.DocumentReview")</span>
@@ -51,10 +49,13 @@
 </div>
 
 @code {
+
+    private bool HasAccess {get; set; } 
     /// <inheritdoc />
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
-        base.OnInitialized();
+        HasAccess = CurrentUser.IsAuthenticated && (await CurrentUser.IsInRole("admin"));
+        await base.OnInitializedAsync();
         CurrentUser.OnChange += RefreshUser;
     }
 
@@ -66,4 +67,6 @@
         CurrentUser.OnChange -= RefreshUser;
         base.OnDispose();
     }
+
+    
 }
