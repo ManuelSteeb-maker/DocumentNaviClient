@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/Projektmappenelemente/">
+    <File Path=".gitignore" />
     <File Path="buildstate.props" />
     <File Path="Directory.Build.props" />
     <File Path="Directory.Build.targets" />
