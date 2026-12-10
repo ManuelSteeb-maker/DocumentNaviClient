@@ -360,6 +360,8 @@ For authenticated deployments configure:
 
 The Visual Studio `Container (Dockerfile)` launch profile uses `https://localhost:32776` (HTTP: `http://localhost:32777`). Register `https://localhost:32776/signin-oidc` as a valid redirect URI and `https://localhost:32776/signout-callback-oidc` as a valid post-logout redirect URI for the Keycloak client. These settings apply to that launch profile only; other hosts and paths need their own exact URIs.
 
+To run optimized Release binaries in the development container, select `Release` as the solution configuration and `Container (Dockerfile)` as the launch target in Visual Studio. The container profile keeps `APP_CONFIG_ENV=DockerDevelopment`, so `appsettings.DockerDevelopment.json` is loaded regardless of the build configuration. Visual Studio uses Fast container mode to build on the host and mount the Release output into the Dockerfile's base image; this is a development launch, not a published production image. The ASP.NET Core environment remains `Development`, independently of the Release build configuration.
+
 `Auth:DisableAuth` is honored only in the ASP.NET Core `Development` environment, where the framework initializes the configured development user. The API must separately enable its own development bypass. In every other environment OIDC settings are required. Do not commit the client secret, Redis credential, or Data Protection keys. The configuration debug view is not logged because it can contain secrets.
 
 Use the scoped `UserAuthenticatedHttpClient` for custom API calls; the factory-created `AuthenticatedClient` is only a transport and does not add a user token. Never place tokens in browser storage or URLs. The backend remains responsible for authorization and tenant resolution.

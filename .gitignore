@@ -379,3 +379,5 @@ nuget.config
 /DocumentNavi/certs/redis.crt
 /DocumentNavi/certs/redis.key
 /session-state/files
+/crm-trace-tools
+/trace
