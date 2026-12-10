@@ -1138,6 +1138,40 @@ public sealed class DocumentReviewTests
             null, null, It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    /// <summary>Backend role or review permission grants access; local role claims alone do not.</summary>
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task Authorization_UsesBackendRoleOrPermission(bool roleGranted, bool permissionGranted)
+    {
+        var fixture = await Fixture("viewer");
+        await using var context = fixture.Context;
+        var backend = context.Services.GetRequiredService<global::RazorApp.Components.Tests.Support.TestAuthorizationBackend>();
+        backend.Roles.Clear();
+        backend.Permissions.Clear();
+        if (roleGranted) backend.Roles.Add("admin");
+        if (permissionGranted) backend.Permissions.Add("DocumentReview");
+        await context.Services.GetRequiredService<CurrentUserService>()
+            .SetAuthenticatedAsync(backend.Token, null, "reviewer", ["admin"]);
+
+        var page = Render(context, fixture.Extraction.DocumentId);
+
+        if (roleGranted || permissionGranted)
+        {
+            Assert.Single(page.FindComponents<ReviewWorkspace<DocumentReviewQueueItem>>());
+            fixture.Provider.Verify(p => p.SendAsync<DocumentReviewQueueResponse>(It.IsAny<string>(), HttpMethod.Get,
+                null, null, It.IsAny<CancellationToken>()), Times.Once);
+        }
+        else
+        {
+            Assert.Empty(page.FindComponents<ReviewWorkspace<DocumentReviewQueueItem>>());
+            fixture.Provider.Invocations.Clear();
+            await page.InvokeAsync(page.Instance.SaveShortcutAsync);
+            Assert.Empty(fixture.Provider.Invocations);
+        }
+    }
+
     /// <summary>Revoking admin authentication removes controls and blocks programmatic saves.</summary>
     [Fact]
     public async Task Authorization_RevokedUserCannotSaveAndSubscriptionsAreDisposed()

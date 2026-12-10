@@ -290,8 +290,11 @@ public class MainLayoutTests
         context.Services.AddHttpClient();
         context.Services.AddSingleton<MissingTranslationRecorder>();
         context.Services.AddSingleton(sp => new LanguageService(new HttpClient(), sp.GetRequiredService<ILogger<LanguageService>>(), sp.GetRequiredService<MissingTranslationRecorder>(), true));
-        context.Services.AddSingleton(sp => new CurrentUserService(sp.GetRequiredService<IJSRuntime>()));
-        context.Services.AddScoped(sp => new Razor.Http.UserAuthenticatedHttpClient(new HttpClient(), sp.GetRequiredService<CurrentUserService>()));
+        global::RazorApp.Components.Tests.Support.TestAuthorizationBackend.Register(context.Services);
+        context.Services.AddScoped<CurrentUserService>();
+        context.Services.AddScoped(sp => new Razor.Http.UserAuthenticatedHttpClient(
+            sp.GetRequiredService<IHttpClientFactory>().CreateClient("AuthenticatedClient"),
+            sp.GetRequiredService<CurrentUserService>(), sp.GetRequiredService<IUserAccessTokenProvider>()));
         context.Services.AddScoped<DocumentReviewQueueState>();
         context.ComponentFactories.AddStub<AppBootstrap>(parameters => builder => builder.AddContent(0, parameters.Get(p => p.ChildContent)));
         context.ComponentFactories.AddStub<ResponsiveAutoMenuNav>();

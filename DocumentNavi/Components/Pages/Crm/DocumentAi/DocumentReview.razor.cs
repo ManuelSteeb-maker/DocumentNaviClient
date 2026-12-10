@@ -1125,7 +1125,6 @@ public partial class DocumentReview
         new() { Key = "k", TitleKey = "Documents.Review.Previous", Callback = () => NavigateAsync(ReviewNavigationDirection.Previous), Enabled = () => !busy && neighbours?.PreviousDocumentId is not null }
     ];
 
-    private bool _hasDocumentReviewPermission;
     private string? normalizedReturnUrl;
     private bool showHeaderToolsPanel;
 
@@ -1134,9 +1133,18 @@ public partial class DocumentReview
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
     {
-        CanReview = CurrentUser.IsAuthenticated && (await CurrentUser.IsInRole("admin") || _hasDocumentReviewPermission);
-        _hasDocumentReviewPermission = await CurrentUser.HasPermission("DocumentReview");
+        await RefreshReviewAuthorizationAsync();
         await base.OnInitializedAsync();
+    }
+
+    private async Task RefreshReviewAuthorizationAsync()
+    {
+        var version = CurrentUser.AuthorizationVersion;
+        CanReview = false;
+        var allowed = CurrentUser.IsAuthenticated &&
+            (await CurrentUser.IsInRole("admin", lifetime.Token) || await CurrentUser.HasPermission("DocumentReview", lifetime.Token));
+        if (!disposed && version == CurrentUser.AuthorizationVersion)
+            CanReview = allowed;
     }
 
     /// <inheritdoc />
@@ -1470,6 +1478,8 @@ public partial class DocumentReview
     }
     private void UserChanged() => _ = InvokeAsync(async () =>
     {
+        if (disposed) return;
+        await RefreshReviewAuthorizationAsync();
         if (disposed) return;
         if (!CanReview)
         {

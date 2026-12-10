@@ -26,15 +26,18 @@ public sealed class DocumentReviewQueueState(CurrentUserService currentUser, Use
     /// <summary>Loads counts through the authenticated HTTP client and keeps unavailable capability distinct from numeric zero.</summary>
     public async Task RefreshAsync(CancellationToken cancellationToken = default)
     {
-        if (!currentUser.IsAuthenticated || !await currentUser.IsInRole("admin"))
-        {
-            SetPendingCount(null);
-            return;
-        }
-
         var authorizationVersion = currentUser.AuthorizationVersion;
         try
         {
+            var allowed = currentUser.IsAuthenticated && await currentUser.IsInRole("admin", cancellationToken);
+            if (cancellationToken.IsCancellationRequested || authorizationVersion != currentUser.AuthorizationVersion)
+                return;
+            if (!allowed)
+            {
+                SetPendingCount(null);
+                return;
+            }
+
             using var request = new HttpRequestMessage(HttpMethod.Get, PendingQueueEndpoint);
             using var response = await httpClient.SendAsync(request, cancellationToken);
             if (response.StatusCode == HttpStatusCode.NotFound)
@@ -49,7 +52,9 @@ public sealed class DocumentReviewQueueState(CurrentUserService currentUser, Use
             if (string.IsNullOrWhiteSpace(body)) return;
 
             var queue = JsonSerializer.Deserialize<DocumentReviewQueueResponse>(body, JsonSerializerOptions.Web);
-            if (queue is not null && authorizationVersion == currentUser.AuthorizationVersion && currentUser.IsAuthenticated && await currentUser.IsInRole("admin")) Update(queue.FacetCounts);
+            if (queue is not null && currentUser.IsAuthenticated && await currentUser.IsInRole("admin", cancellationToken)
+                && !cancellationToken.IsCancellationRequested && authorizationVersion == currentUser.AuthorizationVersion)
+                Update(queue.FacetCounts);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or UnauthorizedAccessException or InvalidOperationException)
