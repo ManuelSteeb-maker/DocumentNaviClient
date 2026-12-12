@@ -875,10 +875,12 @@ html, body {
 }
 
 .lily-header-inner {
-    max-width: 1440px;
-    min-height: 4.5rem;
-    padding: 0.65rem clamp(1rem, 3vw, 2rem);
-    gap: 1rem;
+    max-width: none;
+    min-height: 4rem;
+    padding: 0.4rem clamp(0.75rem, 2vw, 1.5rem);
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 0.75rem;
 }
 
 .lily-logo { color: var(--lily-text); gap: 0.65rem; }
@@ -893,10 +895,12 @@ html, body {
     color: #fff;
 }
 .lily-logo-text { font-family: 'Inter', sans-serif; font-size: 1.1rem; letter-spacing: -0.03em; }
-.lily-nav { flex-wrap: wrap; gap: 0.3rem; }
-.lily-nav-link { color: var(--lily-text); padding: 0.6rem 0.8rem; }
+.lily-nav { min-width: 0; gap: 0.3rem; }
+.lily-nav .responsive-auto-menu-nav-inline { flex-wrap: wrap; }
+.lily-nav-link { color: var(--lily-text); padding: 0.45rem 0.55rem; }
 .lily-nav-link:hover { transform: none; }
-.lily-lang-switch { border-color: var(--lily-border); }
+.lily-header-actions { display: flex; align-items: center; justify-content: flex-end; gap: 0.3rem; flex-wrap: wrap; }
+.lily-lang-switch { border-color: var(--lily-border); margin-left: 0; }
 .lily-lang-btn.active { background: #6d28d9; border-color: #6d28d9; color: #fff; }
 .lily-theme-btn {
     display: grid;
@@ -911,9 +915,58 @@ html, body {
 }
 .lily-theme-btn:hover { color: var(--lily-primary); border-color: var(--lily-primary); }
 .lily-theme-btn:disabled { opacity: 0.5; cursor: wait; }
+.lily-auth-actions { display: flex; align-items: center; gap: 0.3rem; }
+.lily-auth-actions a, .lily-user-menu-content button {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.6rem 0.8rem;
+    border: 0;
+    border-radius: 0.6rem;
+    background: transparent;
+    color: var(--lily-text);
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.lily-auth-actions a:hover, .lily-user-menu-content button:hover { color: var(--lily-primary); background: var(--lily-bg-alt); }
+.lily-user-menu { position: relative; }
+.lily-user-menu-toggle {
+    display: grid;
+    place-items: center;
+    width: 2.6rem;
+    height: 2.6rem;
+    border: 1px solid var(--lily-border);
+    border-radius: 0.8rem;
+    background: var(--lily-surface);
+    color: var(--lily-text);
+    cursor: pointer;
+    list-style: none;
+}
+.lily-user-menu-toggle::-webkit-details-marker { display: none; }
+.lily-user-menu-toggle:hover { color: var(--lily-primary); border-color: var(--lily-primary); }
+.lily-user-menu-content {
+    position: absolute;
+    right: 0;
+    z-index: 101;
+    min-width: 10rem;
+    max-width: min(20rem, 90vw);
+    padding: 0.4rem;
+    border: 1px solid var(--lily-border);
+    border-radius: 0.8rem;
+    background: var(--lily-surface);
+    color: var(--lily-text);
+    box-shadow: var(--lily-shadow);
+}
+.lily-user-menu-name { padding: 0.6rem 0.8rem; overflow-wrap: anywhere; }
+.lily-user-menu-content form { margin: 0; }
+.lily-user-menu-content button { width: 100%; }
 .lily-theme-warning { margin: 1rem clamp(1rem, 3vw, 2rem) 0; }
 .lily-nav-link:focus-visible, .lily-logo:focus-visible, .lily-lang-btn:focus-visible,
-.lily-theme-btn:focus-visible, .lily-home-card:focus-visible {
+.lily-theme-btn:focus-visible, .lily-auth-actions a:focus-visible, .lily-user-menu-toggle:focus-visible,
+.lily-user-menu-content button:focus-visible, .lily-home-card:focus-visible {
     outline: 3px solid var(--lily-primary-light);
     outline-offset: 3px;
 }
@@ -951,9 +1004,18 @@ html, body {
 .lily-home-card-description { color: var(--lily-text-light); }
 .lily-home-card-arrow { display: grid; place-items: center; align-self: flex-end; margin-top: auto; width: 2.75rem; height: 2.75rem; border-radius: 50%; background: #7c3aed; color: #fff; }
 
+@media (min-width: 768px) and (max-width: 1200px) {
+    .lily-nav .responsive-auto-menu-nav-inline { display: none !important; }
+    .lily-nav > .d-md-none { display: block !important; }
+}
 @media (max-width: 768px) {
-    .lily-header-inner { flex-direction: row; text-align: left; }
+    .lily-header-inner { text-align: left; gap: 0.25rem; }
     .lily-nav { justify-content: flex-start; }
+}
+@media (max-width: 480px) {
+    .lily-logo-text { display: none; }
+    .lily-lang-switch { padding-left: 0.25rem; border-left: 0; }
+    .lily-auth-actions a { padding: 0.45rem 0.4rem; }
 }
 @media (prefers-reduced-motion: reduce) {
     .lily-home-card { transition: none; }

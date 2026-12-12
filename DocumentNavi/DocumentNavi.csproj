@@ -1,13 +1,14 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
-    <UserSecretsId>6b813b3e-5c9e-4c4e-a406-7724449e13ad</UserSecretsId>
-    <DockerDefaultTargetOS>Linux</DockerDefaultTargetOS>
-    <DockerfileContext>.</DockerfileContext>
+	<TargetFramework>net10.0</TargetFramework>
+	<Nullable>enable</Nullable>
+	<ImplicitUsings>enable</ImplicitUsings>
+	<BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+	<UserSecretsId>6b813b3e-5c9e-4c4e-a406-7724449e13ad</UserSecretsId>
+	<DockerDefaultTargetOS>Linux</DockerDefaultTargetOS>
+	<DockerfileContext>.</DockerfileContext>
+	<ContainerDevelopmentMode Condition="'$(Configuration)' == 'Release' and '$(BuildingInsideVisualStudio)' == 'true' and '$(ContainerDevelopmentMode)' == ''">Fast</ContainerDevelopmentMode>
 	<WasmEnableThreads>true</WasmEnableThreads>
   </PropertyGroup>
 

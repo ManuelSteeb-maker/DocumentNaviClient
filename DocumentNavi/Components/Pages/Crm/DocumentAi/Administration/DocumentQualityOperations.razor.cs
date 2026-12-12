@@ -229,13 +229,13 @@ public partial class DocumentQualityOperations
     /// <inheritdoc />
     protected override void OnInitialized()
     {
-        canAccessQualityOperations = CurrentUser.IsAuthenticated && CurrentUser.HasRole("admin");
         selectedDashboardMode = ResolveConfiguredDefaultMode();
     }
 
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
     {
+        canAccessQualityOperations = CurrentUser.IsAuthenticated && await CurrentUser.IsInRole("admin");
         await base.OnInitializedAsync();
 
         if (!CanAccessQualityOperations)

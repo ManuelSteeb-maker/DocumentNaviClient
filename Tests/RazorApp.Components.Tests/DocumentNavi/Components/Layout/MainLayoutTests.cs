@@ -212,8 +212,13 @@ public class MainLayoutTests
         user.SetPrincipal(new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, "alice")], "test")));
 
         var layout = context.Render<global::DocumentNavi.Components.Layout.MainLayout>();
-        var form = layout.Find("form[action$='/authentication/logout']");
-        Assert.Equal("post", form.GetAttribute("method"));
+        var menu = layout.Find(".lily-header-actions details.lily-user-menu");
+        Assert.Equal("Layout.UserMenu.Label", menu.QuerySelector("summary")?.GetAttribute("aria-label"));
+        Assert.Equal("alice", menu.QuerySelector(".lily-user-menu-name")?.TextContent);
+        Assert.Empty(layout.FindAll(".lily-auth-actions"));
+        var form = menu.QuerySelector("form[action$='/authentication/logout']");
+        Assert.NotNull(form);
+        Assert.Equal("post", form!.GetAttribute("method"));
         Assert.Equal("false", form.GetAttribute("data-enhance"));
         Assert.Equal("test-request-token", form.QuerySelector("input[name='__RequestVerificationToken']")?.GetAttribute("value"));
     }
@@ -224,6 +229,50 @@ public class MainLayoutTests
     {
         await using var context = CreateLayoutContext();
         var layout = context.Render<global::DocumentNavi.Components.Layout.MainLayout>();
+        var headerActions = layout.Find(".lily-header-actions");
+        Assert.NotNull(headerActions.QuerySelector(".lily-lang-switch"));
+        Assert.NotNull(headerActions.QuerySelector(".lily-theme-btn"));
+        Assert.Empty(layout.FindAll(".lily-nav .lily-header-actions"));
+        var actions = layout.Find(".lily-header-actions .lily-auth-actions");
+        var login = actions.QuerySelector("a[href$='/authentication/login']");
+        Assert.NotNull(login);
+        Assert.Equal("false", login!.GetAttribute("data-enhance-nav"));
+        Assert.Equal("Auth.LoginBtn", login.TextContent);
+        Assert.Equal("Nav.Register", actions.QuerySelector("a[href$='/register']")?.TextContent);
+        Assert.Empty(layout.FindAll("details.lily-user-menu"));
+        Assert.Empty(layout.FindAll("form[action$='/authentication/logout']"));
+    }
+
+    /// <summary>The header reacts to session changes without waiting for the queue refresh.</summary>
+    [Fact]
+    public async Task Authentication_IdentityChangesReplaceHeaderActions()
+    {
+        await using var context = CreateLayoutContext();
+        context.Services.AddSingleton<AntiforgeryStateProvider>(new TestAntiforgeryStateProvider());
+        var user = context.Services.GetRequiredService<CurrentUserService>();
+        var layout = context.Render<global::DocumentNavi.Components.Layout.MainLayout>();
+        Assert.NotNull(layout.Find(".lily-auth-actions"));
+
+        await layout.InvokeAsync(() => user.SetPrincipal(new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, "alice")], "test"))));
+        layout.WaitForAssertion(() => Assert.NotNull(layout.Find("details.lily-user-menu")));
+        Assert.Empty(layout.FindAll(".lily-auth-actions"));
+
+        await layout.InvokeAsync(() => user.LogoutAsync());
+        layout.WaitForAssertion(() => Assert.NotNull(layout.Find(".lily-auth-actions")));
+        Assert.Empty(layout.FindAll("details.lily-user-menu"));
+    }
+
+    /// <summary>Development authentication does not offer a non-existent OIDC logout endpoint.</summary>
+    [Fact]
+    public async Task Authentication_DevelopmentUserHasAccountMenuWithoutOidcLogout()
+    {
+        await using var context = CreateLayoutContext();
+        var user = context.Services.GetRequiredService<CurrentUserService>();
+        await user.SetAuthenticatedAsync("dev-token", null, "DevUser", isDevelopmentAuthentication: true);
+
+        var layout = context.Render<global::DocumentNavi.Components.Layout.MainLayout>();
+        Assert.Equal("DevUser", layout.Find(".lily-user-menu-name").TextContent);
+        Assert.Empty(layout.FindAll(".lily-auth-actions"));
         Assert.Empty(layout.FindAll("form[action$='/authentication/logout']"));
     }
 
@@ -241,8 +290,11 @@ public class MainLayoutTests
         context.Services.AddHttpClient();
         context.Services.AddSingleton<MissingTranslationRecorder>();
         context.Services.AddSingleton(sp => new LanguageService(new HttpClient(), sp.GetRequiredService<ILogger<LanguageService>>(), sp.GetRequiredService<MissingTranslationRecorder>(), true));
-        context.Services.AddSingleton(sp => new CurrentUserService(sp.GetRequiredService<IJSRuntime>()));
-        context.Services.AddScoped(sp => new Razor.Http.UserAuthenticatedHttpClient(new HttpClient(), sp.GetRequiredService<CurrentUserService>()));
+        global::RazorApp.Components.Tests.Support.TestAuthorizationBackend.Register(context.Services);
+        context.Services.AddScoped<CurrentUserService>();
+        context.Services.AddScoped(sp => new Razor.Http.UserAuthenticatedHttpClient(
+            sp.GetRequiredService<IHttpClientFactory>().CreateClient("AuthenticatedClient"),
+            sp.GetRequiredService<CurrentUserService>(), sp.GetRequiredService<IUserAccessTokenProvider>()));
         context.Services.AddScoped<DocumentReviewQueueState>();
         context.ComponentFactories.AddStub<AppBootstrap>(parameters => builder => builder.AddContent(0, parameters.Get(p => p.ChildContent)));
         context.ComponentFactories.AddStub<ResponsiveAutoMenuNav>();

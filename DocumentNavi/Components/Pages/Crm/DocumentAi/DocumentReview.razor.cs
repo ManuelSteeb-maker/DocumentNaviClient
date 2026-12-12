@@ -560,7 +560,7 @@ public partial class DocumentReview
     private bool HasSegments => segments.Count > 0;
     private bool HasSegmentWarnings => segmentResult?.HasOverlapWarning == true || segmentResult?.HasMixedReviewState == true || segments.Any(s => s.HasBoundaryWarning || s.OverlapState == DocumentSegmentOverlapState.Warning);
 
-    private bool CanReview => CurrentUser.IsAuthenticated && (CurrentUser.HasRole("admin") || _hasDocumentReviewPermission);
+    private bool CanReview { get; set; }
     private bool HasLoadedDocument => DocumentId != Guid.Empty && loadedDocumentId == DocumentId && extraction?.DocumentId == DocumentId;
     private bool Locked => loading || !HasLoadedDocument || extraction?.ApprovalStatus != DocumentApprovalStatus.Pending;
     private bool HasXmlEvidence => extraction?.Fields.Any(f => !string.IsNullOrWhiteSpace(f.XmlPath)) == true;
@@ -1125,7 +1125,6 @@ public partial class DocumentReview
         new() { Key = "k", TitleKey = "Documents.Review.Previous", Callback = () => NavigateAsync(ReviewNavigationDirection.Previous), Enabled = () => !busy && neighbours?.PreviousDocumentId is not null }
     ];
 
-    private bool _hasDocumentReviewPermission;
     private string? normalizedReturnUrl;
     private bool showHeaderToolsPanel;
 
@@ -1134,8 +1133,18 @@ public partial class DocumentReview
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
     {
-        _hasDocumentReviewPermission = await CurrentUser.HasPermission("DocumentReview");
+        await RefreshReviewAuthorizationAsync();
         await base.OnInitializedAsync();
+    }
+
+    private async Task RefreshReviewAuthorizationAsync()
+    {
+        var version = CurrentUser.AuthorizationVersion;
+        CanReview = false;
+        var allowed = CurrentUser.IsAuthenticated &&
+            (await CurrentUser.IsInRole("admin", lifetime.Token) || await CurrentUser.HasPermission("DocumentReview", lifetime.Token));
+        if (!disposed && version == CurrentUser.AuthorizationVersion)
+            CanReview = allowed;
     }
 
     /// <inheritdoc />
@@ -1469,6 +1478,8 @@ public partial class DocumentReview
     }
     private void UserChanged() => _ = InvokeAsync(async () =>
     {
+        if (disposed) return;
+        await RefreshReviewAuthorizationAsync();
         if (disposed) return;
         if (!CanReview)
         {

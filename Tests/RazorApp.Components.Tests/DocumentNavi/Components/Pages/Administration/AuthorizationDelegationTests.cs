@@ -411,9 +411,10 @@ public sealed class AuthorizationDelegationTests
                 context.Services.Add(descriptor);
         }
         context.Services.AddSingleton(client.Object);
+        var backend = global::RazorApp.Components.Tests.Support.TestAuthorizationBackend.Register(context.Services, role);
         if (provider is not null)
             context.Services.AddSingleton(provider);
-        await context.Services.GetRequiredService<CurrentUserService>().SetAuthenticatedAsync("token", null, "alice", [role]);
+        await context.Services.GetRequiredService<CurrentUserService>().SetAuthenticatedAsync(backend.Token, null, "alice", [role]);
         return context;
     }
 

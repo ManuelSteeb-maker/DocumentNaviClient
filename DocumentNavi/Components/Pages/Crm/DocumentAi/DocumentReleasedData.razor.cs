@@ -27,14 +27,14 @@ public partial class DocumentReleasedData
 
     /// <inheritdoc />
     protected override void OnInitialized()
-    {
-        canAccessReleasedData = CurrentUser.IsAuthenticated && CurrentUser.HasRole("admin");
+    {  
         ApiErrors.ExceptionCaptured += CaptureApiErrorAsync;
     }
 
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
     {
+        canAccessReleasedData = CurrentUser.IsAuthenticated && await CurrentUser.IsInRole("admin");
         await base.OnInitializedAsync();
 
         if (!CanAccessReleasedData)

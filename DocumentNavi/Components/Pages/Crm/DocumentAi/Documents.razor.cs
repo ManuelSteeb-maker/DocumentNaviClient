@@ -126,7 +126,7 @@ public partial class Documents
     /// <inheritdoc />
     protected override void OnInitialized()
     {
-        canManageDocuments = CurrentUser.IsAuthenticated && CurrentUser.HasRole("admin");
+        
         hasExportCapability = false;
         ApiErrors.ExceptionCaptured += CaptureApiErrorAsync;
     }
@@ -134,6 +134,7 @@ public partial class Documents
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
     {
+        canManageDocuments = CurrentUser.IsAuthenticated && await CurrentUser.IsInRole("admin");
         await base.OnInitializedAsync();
 
         if (!CanManageDocuments)

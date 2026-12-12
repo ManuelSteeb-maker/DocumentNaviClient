@@ -360,9 +360,70 @@ For authenticated deployments configure:
 
 The Visual Studio `Container (Dockerfile)` launch profile uses `https://localhost:32776` (HTTP: `http://localhost:32777`). Register `https://localhost:32776/signin-oidc` as a valid redirect URI and `https://localhost:32776/signout-callback-oidc` as a valid post-logout redirect URI for the Keycloak client. These settings apply to that launch profile only; other hosts and paths need their own exact URIs.
 
+To run optimized Release binaries in the development container, select `Release` as the solution configuration and `Container (Dockerfile)` as the launch target in Visual Studio. The container profile keeps `APP_CONFIG_ENV=DockerDevelopment`, so `appsettings.DockerDevelopment.json` is loaded regardless of the build configuration. Visual Studio uses Fast container mode to build on the host and mount the Release output into the Dockerfile's base image; this is a development launch, not a published production image. The ASP.NET Core environment remains `Development`, independently of the Release build configuration.
+
 `Auth:DisableAuth` is honored only in the ASP.NET Core `Development` environment, where the framework initializes the configured development user. The API must separately enable its own development bypass. In every other environment OIDC settings are required. Do not commit the client secret, Redis credential, or Data Protection keys. The configuration debug view is not logged because it can contain secrets.
 
 Use the scoped `UserAuthenticatedHttpClient` for custom API calls; the factory-created `AuthenticatedClient` is only a transport and does not add a user token. Never place tokens in browser storage or URLs. The backend remains responsible for authorization and tenant resolution.
+
+#### DocumentNavi Keycloak login theme
+
+The [documentnavi theme](Keycloak/themes/documentnavi/login/theme.properties) extends Keycloak's `keycloak.v2` login theme. It adds DocumentNavi branding, purple accents, a compact card, responsive sizing, and light/dark colors. It inherits the standard login, registration, password reset, MFA, error pages, translations, and form handling instead of copying FreeMarker templates. The parent stylesheet is loaded before the [custom stylesheet](Keycloak/themes/documentnavi/login/resources/css/documentnavi.css).
+
+The theme targets Keycloak **26.5.1** with PatternFly v5. Pin your Keycloak image version for repeatable deployments; check the theme again before upgrades. No Blazor framework, appsettings, hostname, client, redirect URI, network, or realm import changes are required.
+
+**Docker Compose installation**
+
+Add only this bind mount to the existing `keycloak` service's `volumes` list. Keep the existing data and realm-import mounts unchanged:
+
+```yaml
+services:
+  keycloak:
+    volumes:
+      # Add this entry alongside your existing volumes.
+      - type: bind
+        source: 'C:\dotnet\Services\DocumentNaviClient\Keycloak\themes\documentnavi'
+        target: /opt/keycloak/themes/documentnavi
+        read_only: true
+```
+
+This is an additional service setting, not a replacement Compose file. The source must exist on the Docker host. For another server, copy the `documentnavi` folder there and adjust only the source path. Do not mount over the entire `/opt/keycloak/themes` directory. The theme belongs in the **Keycloak** container, not the DocumentNavi Dockerfile.
+
+From the directory containing your existing Compose file, recreate only Keycloak so Docker applies the new mount:
+
+```powershell
+docker compose up -d --no-deps --force-recreate keycloak
+```
+
+Use your usual Compose `-f` options if your setup uses multiple files. Restarting Keycloak temporarily interrupts authentication; no data volume needs to be removed.
+
+**Activate in the Admin Console**
+
+1. Open the existing Keycloak Admin Console and select the application realm, **myapp**, not `master`.
+2. Open **Realm settings > Themes**.
+3. Set **Login theme** to **documentnavi** and save. Leave Account, Admin, and Email themes unchanged.
+4. Check **Clients > your DocumentNavi client > Settings > Login settings > Login theme**. If a client-specific override exists, select **documentnavi** there too, or remove that override to inherit the realm theme.
+5. Open DocumentNavi in a private browser window and click Login. Existing SSO sessions can skip the login form.
+
+If the theme is not listed, verify the mount: `/opt/keycloak/themes/documentnavi/login/theme.properties` must exist in the container. Realm startup import does not update an already-existing realm; activate the theme in the Admin Console instead of relying on reimport. To revert, select the previous login theme and save.
+
+**Registration, language, and dark mode**
+
+- Keycloak's registration link appears only when **Realm settings > Login > User registration** is enabled. Enable it only if self-registration is intended. This theme does not change DocumentNavi's existing `/register` page or its registration implementation.
+- Password reset requires the realm's Forgot password option and working email settings. The theme does not enable these features or bypass authentication requirements.
+- Keycloak uses its own translations, not the Blazor `LanguageService`. Enable internationalization and choose supported languages under **Realm settings > Localization** if a language selector is wanted.
+- Dark mode follows the browser/operating-system preference when enabled for the realm; it is not synchronized with DocumentNavi's manually selected theme or its browser storage across origins. The inherited Keycloak theme controls the language selector and dark-mode detection.
+- For branding changes, edit the [logo](Keycloak/themes/documentnavi/login/resources/img/documentnavi.svg) or custom stylesheet. No external fonts or JavaScript are added. The logo appears above the existing realm name/display name; the realm identity and issuer are unchanged.
+
+**Theme development only**
+
+To see edits without theme caching, temporarily append the following options to the existing `start-dev --import-realm` command:
+
+```text
+--spi-theme--static-max-age=-1 --spi-theme--cache-themes=false --spi-theme--cache-templates=false
+```
+
+Recreate the service after changing its command. Remove these options for production and keep normal theme caching enabled. After deploying edits with caching enabled, restart Keycloak and hard-refresh the browser; if compressed theme assets remain stale, follow the cache-clearing procedure in the [official theme guide](https://www.keycloak.org/ui-customization/themes).
 
 \\\
 8. Framework clients attach the current session token to API requests:
