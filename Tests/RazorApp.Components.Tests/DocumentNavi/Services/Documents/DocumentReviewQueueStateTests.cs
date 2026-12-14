@@ -142,6 +142,11 @@ public sealed class DocumentReviewQueueStateTests
     private sealed class StaticResponseHandler(Func<HttpRequestMessage, HttpResponseMessage> responseFactory) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(responseFactory(request));
+            Task.FromResult(request.RequestUri?.AbsolutePath == "/api/CurrentUserAuthorization/check-role"
+                ? new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = System.Net.Http.Json.JsonContent.Create(new CurrentUserAuthorizationCheckResultDto(true))
+                }
+                : responseFactory(request));
     }
 }

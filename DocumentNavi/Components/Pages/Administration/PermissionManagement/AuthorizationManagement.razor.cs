@@ -71,11 +71,12 @@ public partial class AuthorizationManagement
     [Inject] private IApiExceptionNotifier ApiErrors { get; set; } = default!;
 
     private bool CanManageAuthorization => CurrentUser.IsAuthenticated;
-    private bool CanManageRoles => CanManageAuthorization && CurrentUser.HasRole("admin");
+    private bool CanManageRoles { get; set; }
 
     /// <inheritdoc />
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
+        CanManageRoles = CanManageAuthorization && await CurrentUser.IsInRole("admin");
         if (ServerDevMode.IsServerDevMode)
         {
             return;

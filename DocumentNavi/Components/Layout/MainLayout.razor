@@ -21,10 +21,8 @@
 
 				<nav class="lily-nav" aria-label="@Lang.T("Layout.Navigation.Primary")">
 					<ResponsiveAutoMenuNav LinkClass="lily-nav-link" TextResolver="@ResolveMenuText" IconResolver="@IconResolver" />
-					@if (CurrentUser.IsAuthenticated && !CurrentUser.IsDevelopmentAuthentication)
-					{
-						<LogoutForm />
-					}
+				</nav>
+				<div class="lily-header-actions">
 					<div class="lily-lang-switch">
 						<button type="button" class="lily-lang-btn @(Lang.CurrentLanguage == "de-DE" ? "active" : "")" @onclick='() => ChangeLanguage("de-DE")'>DE</button>
 						<button type="button" class="lily-lang-btn @(Lang.CurrentLanguage == "zh-CN" ? "active" : "")" @onclick='() => ChangeLanguage("zh-CN")'>中文</button>
@@ -33,7 +31,32 @@
 							aria-label="@Lang.T(isDarkTheme ? "Layout.Theme.SwitchToLight" : "Layout.Theme.SwitchToDark")">
 						<MudIcon Icon="@(isDarkTheme ? Icons.Material.Filled.LightMode : Icons.Material.Filled.DarkMode)" />
 					</button>
-				</nav>
+					@if (!CurrentUser.IsAuthenticated)
+					{
+						<div class="lily-auth-actions">
+							<LoginForm />
+							<a href="@Navigation.ToAbsoluteUri("register")">@Lang.T("Nav.Register")</a>
+						</div>
+					}
+					else
+					{
+						<details class="lily-user-menu">
+							<summary class="lily-user-menu-toggle" aria-label="@Lang.T("Layout.UserMenu.Label")" title="@Lang.T("Layout.UserMenu.Label")">
+								<MudIcon Icon="@Icons.Material.Filled.ManageAccounts" />
+							</summary>
+							<div class="lily-user-menu-content">
+								@if (!string.IsNullOrWhiteSpace(CurrentUser.Username))
+								{
+									<div class="lily-user-menu-name">@CurrentUser.Username</div>
+								}
+								@if (!CurrentUser.IsDevelopmentAuthentication)
+								{
+									<LogoutForm />
+								}
+							</div>
+						</details>
+					}
+				</div>
 			</div>
 		</header>
 
@@ -168,7 +191,10 @@
 	private void RefreshCounts() => _ = InvokeAsync(async () =>
 	{
 		if (!disposed)
+		{
+			StateHasChanged();
 			await RefreshPermissionsAndCountsAsync();
+		}
 	});
 
 	private async Task RefreshPermissionsAndCountsAsync()

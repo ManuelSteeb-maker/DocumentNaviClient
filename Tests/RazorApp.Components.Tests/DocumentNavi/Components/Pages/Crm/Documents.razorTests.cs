@@ -562,8 +562,8 @@ public sealed class DocumentsRazorTests
     private static string Translate(BunitContext context, string key) =>
         context.Services.GetRequiredService<LanguageService>().T(key);
 
-    /// <summary>Creates the real app service fixture with optional test service replacements.</summary>
-    internal static async Task<BunitContext> CreateContext(string? role, Action<IServiceCollection>? configure = null)
+    /// <summary>Creates the real app service fixture, anonymous by default, with optional test service replacements.</summary>
+    internal static async Task<BunitContext> CreateContext(string? role = null, Action<IServiceCollection>? configure = null)
     {
         var context = new BunitContext();
         context.JSInterop.Mode = JSRuntimeMode.Loose;
@@ -606,13 +606,7 @@ public sealed class DocumentsRazorTests
         manager.Setup(m => m.GetHubAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>())).Returns(new ValueTask<ISignalRHubClient>(hub.Object));
         context.Services.AddSingleton(manager.Object);
 
-        context.Services.ConfigureHttpClientDefaults(http =>
-            http.ConfigureHttpClient(client => client.BaseAddress ??= new Uri("https://localhost/")));
-        context.Services.AddHttpClient("AuthenticatedClient")
-            .ConfigureHttpClient(client => client.BaseAddress ??= new Uri("https://localhost/"))
-            .ConfigurePrimaryHttpMessageHandler(() => new AuthorizationCheckHandler());
-        context.Services.AddScoped<TestSessionTokenProvider>();
-        context.Services.AddScoped<IUserAccessTokenProvider>(sp => sp.GetRequiredService<TestSessionTokenProvider>());
+        global::RazorApp.Components.Tests.Support.TestAuthorizationBackend.Register(context.Services, role);
 
         context.Services.AddSingleton<IOptions<DocumentUploadOptions>>(Options.Create(new DocumentUploadOptions()));
         configure?.Invoke(context.Services);
@@ -627,50 +621,6 @@ public sealed class DocumentsRazorTests
             await Authenticate(context, role);
 
         return context;
-    }
-
-    private sealed class AuthorizationCheckHandler : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            if (request.RequestUri?.AbsolutePath.EndsWith("/api/CurrentUserAuthorization/check-permission", StringComparison.OrdinalIgnoreCase) == true)
-            {
-                var isAdmin = request.Headers.Authorization is { Scheme: "Bearer", Parameter: { Length: > 0 } token }
-                    && IsAdminToken(token);
-                var payload = isAdmin
-                    ? "{\"isAuthorized\":true,\"authorized\":true,\"hasPermission\":true,\"isAllowed\":true,\"result\":true,\"value\":true,\"permissionGranted\":true}"
-                    : "{\"isAuthorized\":false,\"authorized\":false,\"hasPermission\":false,\"isAllowed\":false,\"result\":false,\"value\":false,\"permissionGranted\":false}";
-                var response = new HttpResponseMessage(HttpStatusCode.OK)
-                {
-                    Content = new StringContent(payload, Encoding.UTF8, "application/json")
-                };
-
-                return Task.FromResult(response);
-            }
-
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent("null", Encoding.UTF8, "application/json")
-            });
-        }
-
-        private static bool IsAdminToken(string token)
-        {
-            var parts = token.Split('.');
-            if (parts.Length < 2) return false;
-            var payload = parts[1].Replace('-', '+').Replace('_', '/');
-            payload = payload.PadRight(payload.Length + (4 - payload.Length % 4) % 4, '=');
-            try
-            {
-                var json = Encoding.UTF8.GetString(Convert.FromBase64String(payload));
-                return json.Contains("\"role\":\"admin\"", StringComparison.OrdinalIgnoreCase)
-                    || json.Contains("\"admin\"", StringComparison.OrdinalIgnoreCase);
-            }
-            catch
-            {
-                return false;
-            }
-        }
     }
 
     private static async Task Authenticate(BunitContext context, string role)
@@ -690,17 +640,10 @@ public sealed class DocumentsRazorTests
         });
 
         var token = $"{Base64Url("""{"alg":"none","typ":"JWT"}""")}.{Base64Url(payload)}.";
-        context.Services.GetRequiredService<TestSessionTokenProvider>().Token = token;
+        context.Services.GetRequiredService<global::RazorApp.Components.Tests.Support.TestAuthorizationBackend>().Token = token;
         var currentUser = context.Services.GetRequiredService<CurrentUserService>();
         await currentUser.SetAuthenticatedAsync(token, token, "document-tests");
         Assert.True(currentUser.IsAuthenticated);
-        Assert.True(currentUser.HasRole(role));
-    }
-
-    private sealed class TestSessionTokenProvider : IUserAccessTokenProvider
-    {
-        public string? Token { get; set; }
-
-        public Task<string?> GetAccessTokenAsync(CancellationToken cancellationToken = default) => Task.FromResult(Token);
+        Assert.True(await currentUser.IsInRole(role));
     }
 }

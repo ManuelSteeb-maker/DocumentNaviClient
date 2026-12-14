@@ -28,6 +28,13 @@ public partial class Program
                 .WriteTo.Console();
         });
 
+        if (builder.Environment.IsDevelopment())
+        {
+            builder.Configuration.AddUserSecrets<Program>();
+            var keyPath = builder.Configuration["DataProtection:KeyRingPath"];
+
+            Console.WriteLine($"KeyPath vorhanden: {!string.IsNullOrWhiteSpace(keyPath)}");
+        }
         // Add all application services
         builder.AddAppServices();
         var useDevelopmentAuthentication = builder.Environment.IsDevelopment()

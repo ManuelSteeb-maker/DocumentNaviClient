@@ -193,6 +193,7 @@ public sealed class DocumentCategoryRazorTests
         }
 
         context.ComponentFactories.AddStub<CategoryCrud>();
+        global::RazorApp.Components.Tests.Support.TestAuthorizationBackend.Register(context.Services, role);
 
         if (provider is not null)
             context.Services.AddSingleton(provider.Object);
@@ -231,9 +232,10 @@ public sealed class DocumentCategoryRazorTests
         });
 
         var token = $"{Base64Url("""{"alg":"none","typ":"JWT"}""")}.{Base64Url(payload)}.";
+        context.Services.GetRequiredService<global::RazorApp.Components.Tests.Support.TestAuthorizationBackend>().Token = token;
         var currentUser = context.Services.GetRequiredService<CurrentUserService>();
         await currentUser.SetAuthenticatedAsync(token, token, "category-tests");
         Assert.True(currentUser.IsAuthenticated);
-        Assert.True(currentUser.HasRole(role));
+        Assert.True(await currentUser.IsInRole(role));
     }
 }

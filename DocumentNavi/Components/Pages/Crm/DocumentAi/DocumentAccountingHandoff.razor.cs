@@ -56,7 +56,7 @@ public partial class DocumentAccountingHandoff : IDisposable
     [Inject]
     private IApiExceptionNotifier ApiErrors { get; set; } = default!;
 
-    private bool CanAccessWorkflow => CurrentUser.IsAuthenticated && CurrentUser.HasRole("admin");
+    private bool CanAccessWorkflow { get; set; } 
     private bool HasAccountingHandoffPermission => CanAccessWorkflow && hasAccountingHandoffPermission;
     private bool CanSearch => HasAccountingHandoffPermission && !searching && !string.IsNullOrWhiteSpace(searchText);
 
@@ -81,6 +81,7 @@ public partial class DocumentAccountingHandoff : IDisposable
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
     {
+        CanAccessWorkflow = CurrentUser.IsAuthenticated && await CurrentUser.IsInRole("admin");
         await base.OnInitializedAsync();
         ApiErrors.ExceptionCaptured += CaptureApiErrorAsync;
         try

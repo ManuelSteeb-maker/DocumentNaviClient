@@ -8,13 +8,15 @@ public partial class AiPrompts
 {
     private IReadOnlyCollection<GridDropdownFilterDefinition> DropdownFilters = [];
 
-    private bool CanManagePrompts => CurrentUser.IsAuthenticated && CurrentUser.HasRole("admin");
+    private bool CanManagePrompts { get; set; }
 
     /// <summary>Refreshes localized text and user state when they change.</summary>
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         LanguageService.OnChange += RefreshPage;
         CurrentUser.OnChange += RefreshPage;
+
+        CanManagePrompts = CurrentUser.IsAuthenticated && await CurrentUser.IsInRole("admin");
 
         DropdownFilters =
         [

@@ -24,13 +24,14 @@ public partial class DocumentCategory
     private IReadOnlyList<AiCategoryProposalDto> proposals = [];
     private string? proposalsError;
 
-    private bool CanManageCategories => CurrentUser.IsAuthenticated && CurrentUser.HasRole("admin");
+    private bool CanManageCategories { get; set; }
 
     private bool CanReviewSelection => CanManageCategories && selectedCategories.Count > 0;
 
     /// <summary>Refreshes localized text and user state when they change.</summary>
     protected override async Task OnInitializedAsync()
     {
+        CanManageCategories = CurrentUser.IsAuthenticated && await CurrentUser.IsInRole("admin");
         LanguageService.OnChange += RefreshPage;
         CurrentUser.OnChange += RefreshPage;
 
