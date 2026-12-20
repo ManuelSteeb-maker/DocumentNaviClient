@@ -54,10 +54,6 @@ public partial class Documents
     private string? requestEndpoint;
     private ApiErrorResponse? requestError;
     private string? operationalSearchText;
-    private DateTime? operationalFrom;
-    private DateTime? operationalTo;
-    private DocumentApprovalStatus? operationalApprovalStatus;
-    private string? operationalAssigneeUserId;
     private bool? hasExportCapability;
     private bool loadingOperationalSettings;
     private string activeSavedViewKey = AllSavedViewKey;
@@ -77,7 +73,7 @@ public partial class Documents
     private const string OperationalSavedViewSettingName = "Documents.Overview.SavedView";
     private const string BatchStatusEndpointPrefix = "api/DocumentBatch";
     private const string AllSavedViewKey = "all";
-    private const string MyReviewsSavedViewKey = "my-reviews";
+    private const string LegacyMyReviewsSavedViewKey = "my-reviews";
     private const string UnknownMixedSavedViewKey = "unknown-mixed";
     private const string SourceConflictsSavedViewKey = "source-conflicts";
     private const string CustomSavedViewKey = "custom";
@@ -193,18 +189,6 @@ public partial class Documents
         if (!string.IsNullOrWhiteSpace(operationalSearchText))
             query["globalFilter"] = operationalSearchText;
 
-        if (operationalFrom is { } from)
-            query["from"] = from.ToString("O");
-
-        if (operationalTo is { } to)
-            query["to"] = to.ToString("O");
-
-        if (operationalApprovalStatus is { } status)
-            query["approvalStatus"] = status.ToString();
-
-        if (!string.IsNullOrWhiteSpace(operationalAssigneeUserId))
-            query["assigneeUserId"] = operationalAssigneeUserId;
-
         return query.Count == 0 ? "api/Documents" : QueryHelpers.AddQueryString("api/Documents", query);
     }
 
@@ -230,8 +214,11 @@ public partial class Documents
 
             operationalViewSettingId = setting.Id;
             var saved = JsonSerializer.Deserialize<DocumentsOperationalSavedView>(setting.SettingValue, SavedViewJsonOptions);
-            if (saved is null)
+            if (saved is null || saved.Key == LegacyMyReviewsSavedViewKey)
+            {
+                activeSavedViewKey = AllSavedViewKey;
                 return;
+            }
 
             ApplyOperationalSavedView(saved, false);
         }
@@ -254,16 +241,12 @@ public partial class Documents
 
         var view = key switch
         {
-            MyReviewsSavedViewKey => DocumentsOperationalSavedView.MyReviews(CurrentUser.GetAppUserIdOrEmpty().ToString("D")),
             UnknownMixedSavedViewKey => DocumentsOperationalSavedView.UnknownMixed(),
             SourceConflictsSavedViewKey => DocumentsOperationalSavedView.SourceConflicts(),
             CustomSavedViewKey => new DocumentsOperationalSavedView
             {
                 Key = CustomSavedViewKey,
-                SearchText = operationalSearchText,
-                From = operationalFrom,
-                To = operationalTo,
-                ApprovalStatus = operationalApprovalStatus
+                SearchText = operationalSearchText
             },
             _ => DocumentsOperationalSavedView.All()
         };
@@ -278,17 +261,6 @@ public partial class Documents
             activeSavedViewKey = view.Key;
 
         operationalSearchText = view.SearchText;
-        operationalFrom = view.From;
-        operationalTo = view.To;
-        operationalApprovalStatus = view.ApprovalStatus;
-        operationalAssigneeUserId = view.AssigneeUserId;
-
-        if (!string.IsNullOrWhiteSpace(view.AssigneeUserId)
-            && !string.Equals(view.AssigneeUserId, CurrentUser.GetAppUserIdOrEmpty().ToString("D"), StringComparison.OrdinalIgnoreCase))
-        {
-            activeSavedViewKey = CustomSavedViewKey;
-        }
-
         _ = RefreshDocumentsGridAsync();
     }
 
@@ -300,13 +272,7 @@ public partial class Documents
         var payload = new DocumentsOperationalSavedView
         {
             Key = activeSavedViewKey,
-            SearchText = operationalSearchText,
-            From = operationalFrom,
-            To = operationalTo,
-            ApprovalStatus = operationalApprovalStatus,
-            AssigneeUserId = activeSavedViewKey == MyReviewsSavedViewKey
-                ? CurrentUser.GetAppUserIdOrEmpty().ToString("D")
-                : operationalAssigneeUserId
+            SearchText = operationalSearchText
         };
 
         var setting = new DocumentReviewUserSetting
@@ -351,19 +317,8 @@ public partial class Documents
     {
         public string Key { get; set; } = AllSavedViewKey;
         public string? SearchText { get; set; }
-        public DateTime? From { get; set; }
-        public DateTime? To { get; set; }
-        public DocumentApprovalStatus? ApprovalStatus { get; set; }
-        public string? AssigneeUserId { get; set; }
 
         public static DocumentsOperationalSavedView All() => new() { Key = AllSavedViewKey };
-
-        public static DocumentsOperationalSavedView MyReviews(string userId) => new()
-        {
-            Key = MyReviewsSavedViewKey,
-            AssigneeUserId = userId,
-            ApprovalStatus = DocumentApprovalStatus.Pending
-        };
 
         public static DocumentsOperationalSavedView UnknownMixed() => new()
         {
@@ -499,9 +454,8 @@ public partial class Documents
                     document.ProcessingStatus = updated.ProcessingStatus;
                     document.LastFailedStep = updated.LastFailedStep;
                     document.PipelineState = updated.PipelineState;
-                    document.CategoryName = updated.CategoryName;
+                    document.ClassificationCategoryName = updated.ClassificationCategoryName;
                     document.ClassificationConfidence = updated.ClassificationConfidence;
-                    document.ApprovalStatus = updated.ApprovalStatus;
                 }
             }
             catch (OperationCanceledException) when (request.IsCancellationRequested)

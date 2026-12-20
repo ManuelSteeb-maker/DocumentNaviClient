@@ -98,7 +98,7 @@ public sealed class DocumentExtractionDeserializationTests
 
         var step = JsonSerializer.Deserialize<ReadDocumentProcessingStepDto>(json, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
 
-        Assert.Equal(DocumentProcessingStep.Analysis, step.Step);
+        Assert.Equal(DocumentPipelineStep.Analysis, step.Step);
         Assert.Equal(DocumentProcessingStepState.Succeeded, step.State);
     }
 

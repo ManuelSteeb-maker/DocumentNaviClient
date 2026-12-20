@@ -49,6 +49,7 @@
 								{
 									<div class="lily-user-menu-name">@CurrentUser.Username</div>
 								}
+								<a href="@Navigation.ToAbsoluteUri("user-settings")">@Lang.T("UserSettings.Title")</a>
 								@if (!CurrentUser.IsDevelopmentAuthentication)
 								{
 									<LogoutForm />

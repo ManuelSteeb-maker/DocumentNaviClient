@@ -8,7 +8,7 @@ public sealed class ReadDocumentProcessingStepDto
     /// <summary>Document identifier.</summary>
     public Guid DocumentId { get; set; }
     /// <summary>Processing stage.</summary>
-    public DocumentProcessingStep Step { get; set; }
+    public DocumentPipelineStep Step { get; set; }
     /// <summary>Execution state.</summary>
     public DocumentProcessingStepState State { get; set; }
     /// <summary>UTC start time.</summary>

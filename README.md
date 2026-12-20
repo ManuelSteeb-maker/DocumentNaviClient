@@ -73,6 +73,37 @@ Beide Projekte folgen **Enterprise-Architektur-Patterns** mit sauberer Separatio
 
 ## Integration with Other Solutions
 
+### Invoice evidence overview (`DocumentNavi`)
+
+The admin-only `/crm/documents/invoices` workspace destination additionally requires
+`DocumentRead` permission. Its read-only `GenericGrid` uses the existing authenticated
+grid client to call `GET api/DocumentInvoiceCandidates/overview`. The backend's global
+tenant filter controls visibility, including global and authorized all-tenant data; the UI
+never sends a tenant selector. Search, sorting, scalar column filters and pagination are
+performed by the backend, not over a downloaded all-document collection. Issuer and recipient columns retain their exact server-side
+sort/filter meanings; a reported counterparty is marked according to reported kind.
+
+This is **invoice evidence, not payments**. Direction is reported, not independently
+verified, including for `Validated` legacy candidates. `Pending` amounts are explicitly
+unvalidated; `Unknown` direction never assigns a counterparty. Source reconciliation
+warnings take precedence over validation. Null dates, amounts and currency stay unknown.
+No paid/unpaid/overdue states, outstanding balances or cross-currency sums are inferred.
+Document downloads use the existing authenticated metadata/content providers on demand.
+
+Only separately created candidates appear. The overview does not create or reconcile
+candidates or automatically ingest accepted extractions; an empty result does not prove
+there are no invoices. Existing legacy candidates are not automatically corrected.
+Upload/rescan does not automatically mark existing candidates stale. Therefore
+`requiresSourceReconciliation=false` is not proof of freshness; the page always
+shows a freshness disclaimer, including for validated candidates.
+API errors (including missing permission/tenant, unavailable endpoint and invalid filters)
+are displayed separately from the empty-grid state. All feature text uses
+`LanguageService.T` under `Nav.DocumentInvoiceOverview` and
+`Documents.InvoiceOverview.*`. The backend seeds defaults for the `DocumentNavi` bundle
+in German, Chinese and English without overwriting existing translations. Date-only response strings are
+represented as calendar `DateTime` values for GenericGrid's existing date-filter control,
+without timezone conversion.
+
 ### Admin documents (`DocumentNavi`)
 
 The admin-only `/crm/documents` page consumes the supplied CRM document service

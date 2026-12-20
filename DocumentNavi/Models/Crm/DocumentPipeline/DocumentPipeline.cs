@@ -20,7 +20,7 @@ public static class DocumentPipeline
         {
             new() { Key = "Upload", TitleKey = "Documents.Pipeline.Upload", State = PipelineStepState.Succeeded }
         };
-        foreach (var stage in Enum.GetValues<DocumentProcessingStep>())
+        foreach (var stage in Enum.GetValues<DocumentPipelineStep>())
         {
             var record = latest.Where(s => s.Step == stage).OrderByDescending(s => s.StartedAt).FirstOrDefault();
             result.Add(new PipelineStep
@@ -42,7 +42,7 @@ public static class DocumentPipeline
                     ? translate("Documents.Pipeline.StepFailed") : null
             });
         }
-        var analysis = latest.Where(s => s.Step == DocumentProcessingStep.Analysis)
+        var analysis = latest.Where(s => s.Step == DocumentPipelineStep.Analysis)
             .OrderByDescending(s => s.StartedAt).FirstOrDefault();
         var analyzed = result[^1].State is PipelineStepState.Succeeded or PipelineStepState.Warning
             && (extraction?.ExtractedAt == default || analysis?.StartedAt is not { } analysisStart

@@ -1,5 +1,6 @@
 using Razor.Components.Common;
 using Razor.Components.GenericEdit;
+using Razor.Components.GenericGrid;
 using System.ComponentModel.DataAnnotations;
 
 namespace DocumentNavi.Models.Crm;
@@ -30,6 +31,38 @@ public sealed class DocumentEditModel : EditModelBase, IHasId<Guid>
     public string ContentType { get; init; } = "";
 
     /// <summary>Scan processing state used by the extraction section to gate review actions.</summary>
-    [GridEdit(Visible = false)]
+    [GridEdit(ReadOnly = true, Visible = true, DisplayName = "Documents.ProcessingStatus")]
     public DocumentProcessingStatus ProcessingStatus { get; init; }
+
+    /// <summary>Latest failed stage, available as a server-side column filter.</summary>
+    [GridEdit(ReadOnly = true, Visible = true, DisplayName = "Documents.LastFailedStep")]
+    public DocumentPipelineStep? LastFailedStep { get; set; }
+
+    /// <summary>Backend aggregate pipeline state.</summary>
+    [GridEdit(ReadOnly = true, Visible = true, DisplayName = "Documents.PipelineState")]
+    public DocumentPipelineState PipelineState { get; set; }
+
+    /// <summary>Category name selected by the latest classification snapshot.</summary>
+    [GridEdit(DisplayName = "Documents.Category")]
+    public string? ClassificationCategoryName { get; set; }
+
+    /// <summary>Outcome of the latest classification snapshot.</summary>
+    [GridEdit(ReadOnly = true, Visible = true, DisplayName = "Documents.ClassificationOutcome")]
+    public DocumentClassificationOutcome? ClassificationOutcome { get; set; }
+
+    /// <summary>Confidence of the latest classification snapshot.</summary>
+    [GridEdit(ReadOnly = true, Visible = true, DisplayName = "Documents.Confidence")]
+    public decimal? ClassificationConfidence { get; set; }
+
+    /// <summary>Machine-readable reason for the latest classification outcome.</summary>
+    [GridEdit(ReadOnly = true, Visible = true, DisplayName = "Documents.ClassificationReasonCode")]
+    public string? ClassificationReasonCode { get; set; }
+
+    /// <summary>Source of the latest classification decision.</summary>
+    [GridEdit(ReadOnly = true, Visible = true, DisplayName = "Documents.ClassificationDecisionSource")]
+    public string? ClassificationDecisionSource { get; set; }
+
+    /// <summary>Available explanation for the latest classification decision.</summary>
+    [GridEdit(ReadOnly = true, Visible = true, DisplayName = "Documents.ClassificationDecisionReason")]
+    public string? ClassificationDecisionReason { get; set; }
 }

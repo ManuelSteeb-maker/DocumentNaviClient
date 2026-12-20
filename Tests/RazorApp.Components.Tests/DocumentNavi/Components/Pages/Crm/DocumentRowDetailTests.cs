@@ -129,8 +129,8 @@ public sealed class DocumentRowDetailTests
         provider.Setup(p => p.SendAsync<List<ReadDocumentProcessingStepDto>>($"api/Documents/{document.Id}/processing-steps",
             HttpMethod.Get, null, null, It.IsAny<CancellationToken>())).ReturnsAsync(() =>
                 requested && terminalStatus == DocumentProcessingStatus.Failed
-                    ? [new() { Step = DocumentProcessingStep.Ocr, State = DocumentProcessingStepState.Failed, Attempt = 2 }]
-                    : Enum.GetValues<DocumentProcessingStep>().Select(stage => new ReadDocumentProcessingStepDto
+                    ? [new() { Step = DocumentPipelineStep.Ocr, State = DocumentProcessingStepState.Failed, Attempt = 2 }]
+                    : Enum.GetValues<DocumentPipelineStep>().Select(stage => new ReadDocumentProcessingStepDto
                     { Step = stage, State = DocumentProcessingStepState.Succeeded, Attempt = requested ? 2 : 1 }).ToList());
         await using var context = await Context(provider);
         var row = context.Render<DocumentRowDetail>(p => p.Add(c => c.Document, document));
@@ -199,7 +199,7 @@ public sealed class DocumentRowDetailTests
             { Id = document.Id, ProcessingStatus = DocumentProcessingStatus.Processing });
         provider.Setup(p => p.SendAsync<List<ReadDocumentProcessingStepDto>>($"api/Documents/{document.Id}/processing-steps",
             HttpMethod.Get, null, null, It.IsAny<CancellationToken>())).ReturnsAsync(
-                [new() { Step = DocumentProcessingStep.Ocr, State = DocumentProcessingStepState.Succeeded, Attempt = 2 }]);
+                [new() { Step = DocumentPipelineStep.Ocr, State = DocumentProcessingStepState.Succeeded, Attempt = 2 }]);
         await using var context = await Context(provider);
         var row = context.Render<DocumentRowDetail>(p => p.Add(c => c.Document, document));
         var steps = row.FindComponent<PipelineStepper>().Instance.Steps;
@@ -216,10 +216,10 @@ public sealed class DocumentRowDetailTests
         var provider = Provider(document);
         provider.Setup(p => p.SendAsync<DocumentMetadata>($"api/Documents/{document.Id}", HttpMethod.Get,
             null, null, It.IsAny<CancellationToken>())).ReturnsAsync(new DocumentMetadata
-            { Id = document.Id, ProcessingStatus = DocumentProcessingStatus.Failed, LastFailedStep = DocumentProcessingStep.Classification });
+            { Id = document.Id, ProcessingStatus = DocumentProcessingStatus.Failed, LastFailedStep = DocumentPipelineStep.Classification });
         provider.Setup(p => p.SendAsync<List<ReadDocumentProcessingStepDto>>($"api/Documents/{document.Id}/processing-steps",
             HttpMethod.Get, null, null, It.IsAny<CancellationToken>())).ReturnsAsync(
-                [new() { Step = DocumentProcessingStep.Classification, State = DocumentProcessingStepState.Failed, Attempt = 2, ErrorMessage = "RAW BACKEND ERROR" }]);
+                [new() { Step = DocumentPipelineStep.Classification, State = DocumentProcessingStepState.Failed, Attempt = 2, ErrorMessage = "RAW BACKEND ERROR" }]);
         provider.Setup(p => p.SendAsync<ReadDocumentExtractionDto>($"api/Documents/{document.Id}/extraction?includeSteps=true",
             HttpMethod.Get, null, null, It.IsAny<CancellationToken>())).ThrowsAsync(
                 new HttpRequestException("RAW 404 DETAILS", null, System.Net.HttpStatusCode.NotFound));
@@ -228,7 +228,7 @@ public sealed class DocumentRowDetailTests
         var steps = row.FindComponent<PipelineStepper>().Instance.Steps;
         Assert.Equal(PipelineStepState.Failed, steps[2].State);
         Assert.Equal(DocumentProcessingStatus.Failed, document.ProcessingStatus);
-        Assert.Equal(DocumentProcessingStep.Classification, document.LastFailedStep);
+        Assert.Equal(DocumentPipelineStep.Classification, document.LastFailedStep);
         Assert.DoesNotContain("RAW", row.Markup);
         Assert.Equal(context.Services.GetRequiredService<LanguageService>().T("Documents.Pipeline.StepFailed"), steps[2].ErrorText);
     }
@@ -243,8 +243,7 @@ public sealed class DocumentRowDetailTests
             null, null, It.IsAny<CancellationToken>())).ReturnsAsync(() => new DocumentMetadata
             {
                 Id = document.Id,
-                ProcessingStatus = DocumentProcessingStatus.Completed,
-                ApprovalStatus = DocumentApprovalStatus.Pending
+                ProcessingStatus = DocumentProcessingStatus.Completed
             });
         provider.Setup(p => p.SendAsync<ReadDocumentExtractionDto>(It.Is<string>(url => url.StartsWith($"api/Documents/{document.Id}/extraction")),
             HttpMethod.Get, null, null, It.IsAny<CancellationToken>())).ReturnsAsync(() => new ReadDocumentExtractionDto
@@ -414,7 +413,7 @@ public sealed class DocumentRowDetailTests
             { Id = document.Id, ProcessingStatus = DocumentProcessingStatus.Completed });
         provider.Setup(p => p.SendAsync<List<ReadDocumentProcessingStepDto>>($"api/Documents/{document.Id}/processing-steps",
             HttpMethod.Get, null, null, It.IsAny<CancellationToken>())).ReturnsAsync(
-                Enum.GetValues<DocumentProcessingStep>().Select(s => new ReadDocumentProcessingStepDto
+                Enum.GetValues<DocumentPipelineStep>().Select(s => new ReadDocumentProcessingStepDto
                 { Step = s, State = DocumentProcessingStepState.Succeeded, Attempt = 1 }).ToList());
         provider.Setup(p => p.SendAsync<ReadDocumentExtractionDto>($"api/Documents/{document.Id}/extraction?includeSteps=true",
             HttpMethod.Get, null, null, It.IsAny<CancellationToken>())).ReturnsAsync(new ReadDocumentExtractionDto
