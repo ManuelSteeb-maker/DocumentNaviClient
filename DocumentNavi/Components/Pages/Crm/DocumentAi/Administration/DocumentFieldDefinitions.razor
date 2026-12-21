@@ -1,0 +1,60 @@
+@page "/crm/documents/admin/field-definitions"
+@using Microsoft.AspNetCore.Authorization
+@using DocumentNavi.Models.Crm
+@using Razor.Components.Common
+@using Razor.Components.GenericEdit
+@using Razor.Components.GenericGrid
+@attribute [Authorize]
+@attribute [Menu("Nav.DocumentFieldDefinitions", Workspace = "Nav.Admin.Documents", WorkspaceOrder = 23, Icon = Icons.Material.Filled.ListAlt, Order = 23, GroupOrder = 20)]
+@inherits Base
+
+<PageHeaderBlock PageTitleText="@LanguageService.T("Nav.DocumentFieldDefinitions")"
+                 HeaderText="@LanguageService.T("Nav.DocumentFieldDefinitions")" />
+
+@if (isCreating)
+{
+    @if (createModelScope is null)
+    {
+        <MudText Typo="Typo.h6">@LanguageService.T("DocumentFieldDefinition.Scope")</MudText>
+        <MudStack Row="true" Spacing="2">
+            <MudButton id="definition-create-category" Variant="Variant.Outlined" OnClick="@(() => SetCreateModelScope(false))">@LanguageService.T("DocumentFieldDefinition.Category")</MudButton>
+            <MudButton id="definition-create-model" Variant="Variant.Outlined" OnClick="@(() => SetCreateModelScope(true))">@LanguageService.T("DocumentFieldDefinition.Model")</MudButton>
+            <MudButton OnClick="CloseEditor">@LanguageService.T("Common.Cancel")</MudButton>
+        </MudStack>
+    }
+    else if (createModelScope == true)
+    {
+        <GenericEdit TItem="CreateModelScopedDocumentFieldDefinitionEditModel" CallSaveEndpoint="false" EnableDeleteButton="false"
+                     OnSaved="CreateModelAsync" OnCancelled="CancelEditor" ShowHeaderCloseButton="true" />
+    }
+    else
+    {
+        <GenericEdit TItem="CreateDocumentFieldDefinitionEditModel" CallSaveEndpoint="false" EnableDeleteButton="false"
+                     OnSaved="CreateAsync" OnCancelled="CancelEditor" ShowHeaderCloseButton="true" />
+    }
+}
+else if (original is not null)
+{
+    <div class="definition-editor">
+        <h3>@LanguageService.T("DocumentFieldDefinition.Edit")</h3>
+        @if (original.PrebuiltDocumentModelId.HasValue)
+        {
+            <GenericEdit TItem="ModelScopedDocumentFieldDefinitionEditModel" CallSaveEndpoint="false" EnableDeleteButton="false"
+                         InitializeNewItem="InitializeModelEdit" OnSaved="SaveModelAsync" OnCancelled="CancelEditor" ShowHeaderCloseButton="true" />
+        }
+        else
+        {
+            <GenericEdit TItem="DocumentFieldDefinitionEditModel" CallSaveEndpoint="false" EnableDeleteButton="false"
+                         InitializeNewItem="InitializeEdit" OnSaved="SaveAsync" OnCancelled="CancelEditor" ShowHeaderCloseButton="true" />
+        }
+    </div>
+}
+else
+{
+    <GenericGrid TItem="ReadDocumentFieldDefinitionDto" @key="gridVersion"
+                 ApiEndpoint="api/DocumentFieldDefinition/definitionsFilter" DropdownFilters="@DropdownFilters"
+                 EnableColumnResizing="true" EnableColumnReordering="true"
+                 EnableActionHeaderClick="true" OnActionHeaderClick="Create"
+                 EnableEditAction="true" OnEditAction="EditAsync"
+                 EnableDeleteAction="true" OnDeleteAction="DeleteAsync" />
+}
