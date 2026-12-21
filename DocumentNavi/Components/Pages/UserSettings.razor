@@ -1,0 +1,38 @@
+@page "/user-settings"
+@using Microsoft.AspNetCore.Authorization
+@using Razor.Components.Common
+@using Razor.Components.TenantAddresses
+@attribute [Authorize]
+@inherits Base
+
+<PageTitle>@LanguageService.T("UserSettings.Title")</PageTitle>
+
+<section class="lily-section">
+    <h1>@LanguageService.T("UserSettings.Title")</h1>
+    @if (CurrentUser.IsAuthenticated)
+    {
+        <TenantAddressManagement @key="CurrentUser.AuthorizationVersion" />
+    }
+    else
+    {
+        <p role="alert">@LanguageService.T("TenantAddresses.AuthenticationRequired")</p>
+    }
+</section>
+
+@code {
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        CurrentUser.OnChange += OnUserChanged;
+    }
+
+    private void OnUserChanged() => _ = InvokeAsync(StateHasChanged);
+
+    /// <inheritdoc />
+    protected override void OnDispose()
+    {
+        CurrentUser.OnChange -= OnUserChanged;
+        base.OnDispose();
+    }
+}

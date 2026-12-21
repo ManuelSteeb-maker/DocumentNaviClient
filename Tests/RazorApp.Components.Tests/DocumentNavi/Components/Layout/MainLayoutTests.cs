@@ -215,6 +215,7 @@ public class MainLayoutTests
         var menu = layout.Find(".lily-header-actions details.lily-user-menu");
         Assert.Equal("Layout.UserMenu.Label", menu.QuerySelector("summary")?.GetAttribute("aria-label"));
         Assert.Equal("alice", menu.QuerySelector(".lily-user-menu-name")?.TextContent);
+        Assert.Equal("UserSettings.Title", menu.QuerySelector("a[href$='/user-settings']")?.TextContent);
         Assert.Empty(layout.FindAll(".lily-auth-actions"));
         var form = menu.QuerySelector("form[action$='/authentication/logout']");
         Assert.NotNull(form);
@@ -272,6 +273,7 @@ public class MainLayoutTests
 
         var layout = context.Render<global::DocumentNavi.Components.Layout.MainLayout>();
         Assert.Equal("DevUser", layout.Find(".lily-user-menu-name").TextContent);
+        Assert.NotNull(layout.Find(".lily-user-menu-content a[href$='/user-settings']"));
         Assert.Empty(layout.FindAll(".lily-auth-actions"));
         Assert.Empty(layout.FindAll("form[action$='/authentication/logout']"));
     }

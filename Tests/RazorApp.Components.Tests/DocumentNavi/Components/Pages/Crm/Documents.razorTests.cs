@@ -56,7 +56,8 @@ public sealed class DocumentsRazorTests
         var templates = grid.CellTemplates!;
         Assert.Contains(nameof(DocumentMetadata.ProcessingStatus), templates.Keys);
         Assert.Contains(nameof(DocumentMetadata.ClassificationConfidence), templates.Keys);
-        Assert.Contains(nameof(DocumentMetadata.ApprovalStatus), templates.Keys);
+        Assert.DoesNotContain("ApprovalStatus", templates.Keys);
+        Assert.Null(typeof(DocumentMetadata).GetProperty("ApprovalStatus"));
     }
 
     /// <summary>Verifies review toolbar navigation includes encoded return-url context from the current documents route.</summary>
@@ -306,7 +307,7 @@ public sealed class DocumentsRazorTests
         var cqrs = new Mock<ICqrsDataProvider>();
         cqrs.Setup(p => p.SendAsync<DocumentMetadata>($"api/Documents/{document.Id}", HttpMethod.Get,
             null, null, It.IsAny<CancellationToken>())).ReturnsAsync(new DocumentMetadata
-            { Id = document.Id, ProcessingStatus = DocumentProcessingStatus.Failed, LastFailedStep = DocumentProcessingStep.Analysis });
+            { Id = document.Id, ProcessingStatus = DocumentProcessingStatus.Failed, LastFailedStep = DocumentPipelineStep.Analysis });
         cqrs.Setup(p => p.SendAsync<ReadDocumentBatchStatusDto>(It.IsAny<string>(), HttpMethod.Get,
                 null, null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ReadDocumentBatchStatusDto
@@ -334,7 +335,7 @@ public sealed class DocumentsRazorTests
         Assert.Same(grid, page.FindComponent<DocumentGrid>().Instance);
         Assert.Equal(fetches, data.Invocations.Count);
         Assert.Equal(DocumentProcessingStatus.Failed, document.ProcessingStatus);
-        Assert.Equal(DocumentProcessingStep.Analysis, document.LastFailedStep);
+        Assert.Equal(DocumentPipelineStep.Analysis, document.LastFailedStep);
         Assert.DoesNotContain("RAW PROGRESS", page.Markup);
         Assert.Contains("documents.batch.analysis_failed", page.Markup);
         cqrs.Verify(p => p.SendAsync<ReadDocumentBatchStatusDto>(It.Is<string>(e => e.Contains("api/DocumentBatch/")), HttpMethod.Get,
@@ -343,7 +344,7 @@ public sealed class DocumentsRazorTests
             It.IsAny<object>(), It.IsAny<IReadOnlyDictionary<string, string?>>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    /// <summary>The real document grid renders processing, review, confidence and failed-stage cell templates.</summary>
+    /// <summary>The real document grid renders processing, confidence and failed-stage cell templates.</summary>
     [Fact]
     public async Task RealGrid_RendersIndicatorCellTemplates()
     {
@@ -351,11 +352,10 @@ public sealed class DocumentsRazorTests
         {
             Id = Guid.NewGuid(),
             Title = "indicator-document",
-            CategoryName = "Invoices",
+            ClassificationCategoryName = "Invoices",
             ProcessingStatus = DocumentProcessingStatus.Failed,
-            LastFailedStep = DocumentProcessingStep.Analysis,
-            ClassificationConfidence = 0.65m,
-            ApprovalStatus = DocumentApprovalStatus.Rejected
+            LastFailedStep = DocumentPipelineStep.Analysis,
+            ClassificationConfidence = 0.65m
         };
         var data = new Mock<Razor.Grid.IGridDataProvider>();
         data.Setup(p => p.FetchAsync<DocumentMetadata>(It.IsAny<string>(), It.IsAny<Razor.Grid.GridQuery>()))
@@ -368,8 +368,7 @@ public sealed class DocumentsRazorTests
             c.Instance.Text.Contains(Translate(context, "Documents.Processing.Failed")));
         Assert.Equal(StatusSeverity.Error, processing.Instance.Severity);
         Assert.Contains(Translate(context, "Documents.Pipeline.Analysis"), processing.Instance.Text);
-        Assert.Contains(page.FindComponents<StatusChip>(), c =>
-            c.Instance.Text == Translate(context, "Documents.Review.Rejected") && c.Instance.Severity == StatusSeverity.Error);
+        Assert.Single(page.FindComponents<StatusChip>());
         var confidence = Assert.Single(page.FindComponents<ConfidenceIndicator>());
         Assert.Equal(0.65m, confidence.Instance.Value);
         Assert.Equal(ConfidenceIndicatorVariant.Bar, confidence.Instance.Variant);
@@ -378,7 +377,7 @@ public sealed class DocumentsRazorTests
             .GetCustomAttribute<GridColumnAttribute>()!.DisplayName);
         Assert.True(typeof(DocumentMetadata).GetProperty(nameof(DocumentMetadata.LastFailedStep))!
             .GetCustomAttribute<GridColumnAttribute>()!.Visible);
-        Assert.Equal(typeof(DocumentProcessingStep), Nullable.GetUnderlyingType(
+        Assert.Equal(typeof(DocumentPipelineStep), Nullable.GetUnderlyingType(
             typeof(DocumentMetadata).GetProperty(nameof(DocumentMetadata.LastFailedStep))!.PropertyType));
         Assert.Null(page.FindComponent<DocumentGrid>().Instance.IsColumnFilterDisabled);
     }
@@ -491,9 +490,9 @@ public sealed class DocumentsRazorTests
         Assert.Equal(DocumentProcessingStatus.Processing, document.ProcessingStatus);
     }
 
-    /// <summary>Verifies operational document endpoint query includes combined server-side filters and assignee scope.</summary>
+    /// <summary>Verifies the document metadata endpoint receives only its supported search filter.</summary>
     [Fact]
-    public async Task BuildDocumentGridEndpoint_IncludesOperationalFiltersAndAssignee()
+    public async Task BuildDocumentGridEndpoint_IncludesOnlySupportedMetadataSearch()
     {
         await using var context = await CreateContext(role: "admin");
         var page = context.Render<DocumentsPage>();
@@ -501,24 +500,16 @@ public sealed class DocumentsRazorTests
 
         typeof(DocumentsPage).GetField("operationalSearchText", BindingFlags.Instance | BindingFlags.NonPublic)!
             .SetValue(instance, "iban de");
-        typeof(DocumentsPage).GetField("operationalFrom", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .SetValue(instance, new DateTime(2026, 1, 15, 10, 0, 0, DateTimeKind.Utc));
-        typeof(DocumentsPage).GetField("operationalTo", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .SetValue(instance, new DateTime(2026, 1, 31, 22, 30, 0, DateTimeKind.Utc));
-        typeof(DocumentsPage).GetField("operationalApprovalStatus", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .SetValue(instance, DocumentApprovalStatus.Pending);
-        typeof(DocumentsPage).GetField("operationalAssigneeUserId", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .SetValue(instance, Guid.NewGuid().ToString("D"));
 
         var endpoint = (string)typeof(DocumentsPage).GetMethod("BuildDocumentGridEndpoint", BindingFlags.Instance | BindingFlags.NonPublic)!
             .Invoke(instance, null)!;
 
         Assert.StartsWith("api/Documents?", endpoint, StringComparison.Ordinal);
         Assert.Contains("globalFilter=iban%20de", endpoint, StringComparison.Ordinal);
-        Assert.Contains("approvalStatus=Pending", endpoint, StringComparison.Ordinal);
-        Assert.Contains("assigneeUserId=", endpoint, StringComparison.Ordinal);
-        Assert.Contains("from=", endpoint, StringComparison.Ordinal);
-        Assert.Contains("to=", endpoint, StringComparison.Ordinal);
+        Assert.DoesNotContain("approvalStatus=", endpoint, StringComparison.Ordinal);
+        Assert.DoesNotContain("assigneeUserId=", endpoint, StringComparison.Ordinal);
+        Assert.DoesNotContain("from=", endpoint, StringComparison.Ordinal);
+        Assert.DoesNotContain("to=", endpoint, StringComparison.Ordinal);
     }
 
     /// <summary>Verifies operational saved views persist per-user settings through the existing user-setting endpoints.</summary>

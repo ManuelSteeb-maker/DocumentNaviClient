@@ -23,5 +23,5 @@ public sealed class PrebuiltDocumentModelEditModel : EditModelBase, IHasId<Guid>
 
     /// <summary>Whether the model can be selected for classification and analysis.</summary>
     [GridEdit(DisplayName = "PrebuiltDocumentModel.IsActive")]
-    public bool IsActive { get; set; } = true;
+    public bool IsActive { get; set; } 
 }

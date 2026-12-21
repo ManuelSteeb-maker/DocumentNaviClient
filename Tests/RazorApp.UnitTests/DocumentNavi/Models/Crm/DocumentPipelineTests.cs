@@ -38,9 +38,9 @@ public sealed class DocumentPipelineTests
     [Fact]
     public void LatestAttempt_DoesNotMixOldSuccessWithRunningStage()
     {
-        var records = Enum.GetValues<DocumentProcessingStep>().Select(s => new ReadDocumentProcessingStepDto
+        var records = Enum.GetValues<DocumentPipelineStep>().Select(s => new ReadDocumentProcessingStepDto
         { Step = s, State = DocumentProcessingStepState.Succeeded, Attempt = 1 }).ToList();
-        records.Add(new() { Step = DocumentProcessingStep.Ocr, State = DocumentProcessingStepState.Running, Attempt = 2 });
+        records.Add(new() { Step = DocumentPipelineStep.Ocr, State = DocumentProcessingStepState.Running, Attempt = 2 });
         var steps = DocumentPipeline.BuildSteps(records, new() { ApprovalStatus = DocumentApprovalStatus.Approved }, key => key);
         Assert.Equal(PipelineStepState.Running, steps[1].State);
         Assert.All(steps.Skip(2), s => Assert.Equal(PipelineStepState.Pending, s.State));
@@ -56,7 +56,7 @@ public sealed class DocumentPipelineTests
         var start = DateTimeOffset.UtcNow;
         var steps = DocumentPipeline.BuildSteps([new()
         {
-            Step = DocumentProcessingStep.Classification, State = state, StartedAt = start,
+            Step = DocumentPipelineStep.Classification, State = state, StartedAt = start,
             FinishedAt = start.AddSeconds(3), ErrorCode = "secret", ErrorMessage = "raw service exception"
         }], null, key => $"localized:{key}");
         Assert.Equal(expected, steps[2].State);
@@ -73,7 +73,7 @@ public sealed class DocumentPipelineTests
     public void ReviewDecisionAndConfidence_MapCorrectly(DocumentApprovalStatus approval, double confidence, PipelineStepState expected)
     {
         Assert.Equal(0.7m, DocumentPipeline.ReviewThresholds.MediumThreshold);
-        var steps = DocumentPipeline.BuildSteps([new() { Step = DocumentProcessingStep.Analysis, State = DocumentProcessingStepState.Succeeded }],
+        var steps = DocumentPipeline.BuildSteps([new() { Step = DocumentPipelineStep.Analysis, State = DocumentProcessingStepState.Succeeded }],
             new() { ApprovalStatus = approval, ClassificationConfidence = 0.95m, Fields = [new() { Confidence = (decimal)confidence }] }, key => key);
         Assert.Equal(expected, steps[^1].State);
         if (approval != DocumentApprovalStatus.Pending)
@@ -124,7 +124,7 @@ public sealed class DocumentPipelineTests
     [Fact]
     public void LowConfidenceSubtitle_ShowsFieldCount()
     {
-        var steps = DocumentPipeline.BuildSteps([new() { Step = DocumentProcessingStep.Analysis, State = DocumentProcessingStepState.Succeeded }],
+        var steps = DocumentPipeline.BuildSteps([new() { Step = DocumentPipelineStep.Analysis, State = DocumentProcessingStepState.Succeeded }],
             new() { Fields = [new() { Confidence = 0.5m }, new() { Confidence = 0.69m }, new() { Confidence = 0.7m }] }, key => key);
         Assert.Equal("2 Documents.Pipeline.FieldsBelowThreshold 70%", steps[^1].Subtitle);
     }
@@ -135,7 +135,7 @@ public sealed class DocumentPipelineTests
     {
         var record = JsonSerializer.Deserialize<ReadDocumentProcessingStepDto>(
             """{"step":0,"state":0,"attempt":2}""", new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
-        Assert.Equal(DocumentProcessingStep.Ocr, record.Step);
+        Assert.Equal(DocumentPipelineStep.Ocr, record.Step);
         Assert.Equal(DocumentProcessingStepState.Running, record.State);
         Assert.Equal(2, record.Attempt);
     }
