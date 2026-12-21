@@ -1,0 +1,35 @@
+@page "/crm/documents/invoices"
+@using Microsoft.AspNetCore.Authorization
+@using Razor.Components.Common
+@using DocumentNavi.Models.Crm
+@attribute [Authorize(Roles = "admin")]
+@attribute [Menu("Nav.DocumentInvoiceOverview", Workspace = "Nav.Documents", WorkspaceOrder = 33, Icon = Icons.Material.Filled.ReceiptLong, Order = 33, GroupOrder = 20)]
+@inherits Base
+
+<PageTitle>@LanguageService.T("Nav.DocumentInvoiceOverview")</PageTitle>
+<PermissionGatePanel HasAccess="@canAccess" DeniedMessage="@LanguageService.T("Documents.Error.Authorization")">
+    <MudPaper Class="pa-4">
+        <MudText Typo="Typo.h4">@LanguageService.T("Nav.DocumentInvoiceOverview")</MudText>
+        <MudAlert Severity="Severity.Info" Class="my-3">@LanguageService.T("Documents.InvoiceOverview.EvidenceOnly")</MudAlert>
+        <MudAlert Severity="Severity.Warning" Class="mb-3">@LanguageService.T("Documents.InvoiceOverview.DirectionNotVerified")</MudAlert>
+        <MudAlert Severity="Severity.Warning" Class="mb-3">@LanguageService.T("Documents.InvoiceOverview.FreshnessNotVerified")</MudAlert>
+        <MudText Class="mb-3">@LanguageService.T("Documents.InvoiceOverview.ExistingCandidatesOnly")</MudText>
+        @if (errorKey is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mb-3">@LanguageService.T(errorKey)</MudAlert>
+        }
+        @if (canAccess)
+        {
+            <GenericGrid @ref="grid" @key="CurrentUser.AuthorizationVersion"
+                         TItem="ReadDocumentInvoiceOverviewDto"
+                         ApiEndpoint="api/DocumentInvoiceCandidates/overview"
+                         EnableEditAction="false" EnableDeleteAction="false" EnableInlineEdit="false"
+                         EnableColumnResizing="true" AutoSaveSettings="false"
+                         CellTemplates="@InvoiceCellTemplates">
+                <ToolbarContent>
+                    <MudButton OnClick="RefreshAsync" StartIcon="@Icons.Material.Filled.Refresh">@LanguageService.T("Documents.InvoiceOverview.Refresh")</MudButton>
+                </ToolbarContent>
+            </GenericGrid>
+        }
+    </MudPaper>
+</PermissionGatePanel>

@@ -916,7 +916,7 @@ html, body {
 .lily-theme-btn:hover { color: var(--lily-primary); border-color: var(--lily-primary); }
 .lily-theme-btn:disabled { opacity: 0.5; cursor: wait; }
 .lily-auth-actions { display: flex; align-items: center; gap: 0.3rem; }
-.lily-auth-actions a, .lily-user-menu-content button {
+.lily-auth-actions a, .lily-user-menu-content a, .lily-user-menu-content button {
     display: inline-flex;
     align-items: center;
     padding: 0.6rem 0.8rem;
@@ -931,7 +931,7 @@ html, body {
     white-space: nowrap;
     cursor: pointer;
 }
-.lily-auth-actions a:hover, .lily-user-menu-content button:hover { color: var(--lily-primary); background: var(--lily-bg-alt); }
+.lily-auth-actions a:hover, .lily-user-menu-content a:hover, .lily-user-menu-content button:hover { color: var(--lily-primary); background: var(--lily-bg-alt); }
 .lily-user-menu { position: relative; }
 .lily-user-menu-toggle {
     display: grid;
@@ -962,11 +962,11 @@ html, body {
 }
 .lily-user-menu-name { padding: 0.6rem 0.8rem; overflow-wrap: anywhere; }
 .lily-user-menu-content form { margin: 0; }
-.lily-user-menu-content button { width: 100%; }
+.lily-user-menu-content a, .lily-user-menu-content button { width: 100%; }
 .lily-theme-warning { margin: 1rem clamp(1rem, 3vw, 2rem) 0; }
 .lily-nav-link:focus-visible, .lily-logo:focus-visible, .lily-lang-btn:focus-visible,
 .lily-theme-btn:focus-visible, .lily-auth-actions a:focus-visible, .lily-user-menu-toggle:focus-visible,
-.lily-user-menu-content button:focus-visible, .lily-home-card:focus-visible {
+.lily-user-menu-content a:focus-visible, .lily-user-menu-content button:focus-visible, .lily-home-card:focus-visible {
     outline: 3px solid var(--lily-primary-light);
     outline-offset: 3px;
 }

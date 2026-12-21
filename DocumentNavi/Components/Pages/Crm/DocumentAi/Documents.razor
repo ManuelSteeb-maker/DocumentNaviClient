@@ -111,10 +111,6 @@
 								   Size="Size.Small" 
 								   OnClick="@(() => ApplySavedViewAsync(AllSavedViewKey))">@LanguageService.T("Documents.SavedView.All")
 						</MudButton>
-						<MudButton Variant="@(activeSavedViewKey == MyReviewsSavedViewKey ? Variant.Filled : Variant.Outlined)" 
-								   Size="Size.Small" 
-								   OnClick="@(() => ApplySavedViewAsync(MyReviewsSavedViewKey))">@LanguageService.T("Documents.SavedView.MyReviews")
-						</MudButton>
 						<MudButton Variant="@(activeSavedViewKey == UnknownMixedSavedViewKey ? Variant.Filled : Variant.Outlined)" 
 								   Size="Size.Small" 
 								   OnClick="@(() => ApplySavedViewAsync(UnknownMixedSavedViewKey))">@LanguageService.T("Documents.SavedView.UnknownMixed")
@@ -188,10 +184,6 @@
             [nameof(DocumentMetadata.ClassificationConfidence)] = d =>
                 @<ConfidenceIndicator Value="@d.ClassificationConfidence" Variant="ConfidenceIndicatorVariant.Bar"
                                       Thresholds="@DocumentPipeline.ReviewThresholds" />,
-            [nameof(DocumentMetadata.ApprovalStatus)] = d =>
-                @<StatusChip Severity="@(d.ApprovalStatus == DocumentApprovalStatus.Approved ? StatusSeverity.Success :
-                    d.ApprovalStatus == DocumentApprovalStatus.Rejected ? StatusSeverity.Error : StatusSeverity.Warning)"
-                    Text="@LanguageService.T($"Documents.Review.{d.ApprovalStatus}")" />,
             [nameof(DocumentMetadata.LastFailedStep)] = d =>
                 @<span>@(d.LastFailedStep is { } step ? LanguageService.T($"Documents.Pipeline.{step}") : LanguageService.T("Documents.Pipeline.None"))</span>
         };

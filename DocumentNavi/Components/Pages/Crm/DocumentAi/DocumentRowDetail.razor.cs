@@ -180,9 +180,8 @@ public partial class DocumentRowDetail
                 Document.ProcessingStatus = metadata.ProcessingStatus;
                 Document.LastFailedStep = metadata.LastFailedStep;
                 Document.PipelineState = metadata.PipelineState;
-                Document.CategoryName = metadata.CategoryName;
+                Document.ClassificationCategoryName = metadata.ClassificationCategoryName;
                 Document.ClassificationConfidence = metadata.ClassificationConfidence;
-                Document.ApprovalStatus = metadata.ApprovalStatus;
             }
             records = stages ?? detail?.ProcessingSteps ?? [];
             records = records.Where(s => s.Attempt >= minimumAttempt).ToArray();
@@ -196,7 +195,7 @@ public partial class DocumentRowDetail
             var latest = records.Count == 0 ? [] : records.Where(s => s.Attempt == records.Max(x => x.Attempt)).ToArray();
             if (scanActive && !latest.Any(s => s.State == DocumentProcessingStepState.Running) &&
                 (metadata?.ProcessingStatus == DocumentProcessingStatus.Completed &&
-                    latest.Any(s => s.Step == DocumentProcessingStep.Analysis &&
+                    latest.Any(s => s.Step == DocumentPipelineStep.Analysis &&
                         s.State is DocumentProcessingStepState.Succeeded or DocumentProcessingStepState.Warning or DocumentProcessingStepState.Skipped) ||
                  metadata?.ProcessingStatus == DocumentProcessingStatus.Failed &&
                     latest.Any(s => s.State == DocumentProcessingStepState.Failed)))
@@ -205,7 +204,7 @@ public partial class DocumentRowDetail
                 scanTerminal = true;
             }
             extraction = detail;
-            var analysisStart = records.Where(s => s.Step == DocumentProcessingStep.Analysis)
+            var analysisStart = records.Where(s => s.Step == DocumentPipelineStep.Analysis)
                 .OrderByDescending(s => s.Attempt).ThenByDescending(s => s.StartedAt).FirstOrDefault()?.StartedAt;
             if (extraction is not null && extraction.ExtractedAt != default && analysisStart is { } started &&
                 DateTime.SpecifyKind(extraction.ExtractedAt, DateTimeKind.Utc) < started.UtcDateTime)

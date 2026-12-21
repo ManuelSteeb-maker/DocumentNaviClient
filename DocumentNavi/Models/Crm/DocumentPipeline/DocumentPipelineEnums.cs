@@ -1,16 +1,5 @@
 namespace DocumentNavi.Models.Crm;
 
-/// <summary>Backend processing stages, serialized as an integer.</summary>
-public enum DocumentProcessingStep
-{
-    /// <summary>Text recognition.</summary>
-    Ocr,
-    /// <summary>Category classification.</summary>
-    Classification,
-    /// <summary>Field analysis.</summary>
-    Analysis
-}
-
 /// <summary>Backend stage execution state, serialized as an integer.</summary>
 public enum DocumentProcessingStepState
 {
