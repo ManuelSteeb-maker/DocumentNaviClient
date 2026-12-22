@@ -88,13 +88,16 @@ public sealed class DocumentInvoiceOverviewRazorTests
         Assert.Contains(page.FindComponents<MudButton>(), button => button.Markup.Contains(T(context, "Documents.InvoiceOverview.OpenDocument")));
     }
 
-    /// <summary>Backend date-only strings, nullable amounts and string enum values deserialize without invented values.</summary>
-    [Fact]
-    public void Contract_DeserializesNullableCalendarDatesAndEnums()
+    /// <summary>Backend dates, nullable amounts, enum values and both source-review states deserialize independently.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Contract_DeserializesNullableCalendarDatesAndEnums(bool reviewed)
     {
-        var row = JsonSerializer.Deserialize<ReadDocumentInvoiceOverviewDto>("""
+        var row = JsonSerializer.Deserialize<ReadDocumentInvoiceOverviewDto>($$"""
             {"kind":"Unknown","status":"Pending","invoiceDate":"2026-12-13","dueDate":null,
-             "grossAmount":null,"currency":null,"sourceApprovalStatus":"Pending","requiresSourceReconciliation":true}
+             "grossAmount":null,"currency":null,"sourceApprovalStatus":"Pending","requiresSourceReconciliation":true,
+             "isReviewed":{{reviewed.ToString().ToLowerInvariant()}}}
             """, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
         Assert.Equal(new DateTime(2026, 12, 13), row.InvoiceDate);
         Assert.Null(row.DueDate);
@@ -104,6 +107,46 @@ public sealed class DocumentInvoiceOverviewRazorTests
         Assert.Equal(DocumentInvoiceCandidateStatus.Pending, row.Status);
         Assert.Equal(DocumentApprovalStatus.Pending, row.SourceApprovalStatus);
         Assert.True(row.RequiresSourceReconciliation);
+        Assert.Equal(reviewed, row.IsReviewed);
+    }
+
+    /// <summary>The source-review flag is displayed read-only without replacing the candidate status or stale warning.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Rows_DisplaySourceReviewAsReadOnlyBoolean(bool reviewed)
+    {
+        var row = new ReadDocumentInvoiceOverviewDto
+        {
+            Id = Guid.NewGuid(), DocumentId = Guid.NewGuid(), InvoiceNumber = "review-flag-row",
+            IsReviewed = reviewed, Status = DocumentInvoiceCandidateStatus.Pending,
+            RequiresSourceReconciliation = true
+        };
+        await using var context = await Context(Data([row]));
+        var page = context.Render<Page>();
+        page.WaitForAssertion(() => Assert.Contains("review-flag-row", page.Markup));
+
+        Assert.Contains(T(context, "Documents.InvoiceOverview.IsReviewed"), page.Markup);
+        Assert.Contains(T(context, "Documents.InvoiceOverview.Status.Pending"), page.Markup);
+        Assert.Contains(T(context, "Documents.InvoiceOverview.StaleEvidence"), page.Markup);
+        var checkbox = Assert.Single(page.FindComponents<MudCheckBox<bool?>>(), component => component.Instance.Disabled);
+        Assert.Equal(reviewed, checkbox.Find("input").HasAttribute("checked"));
+    }
+
+    /// <summary>The Boolean grid filter and sort are passed to the backend without conflating them with candidate status.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Grid_ForwardsSourceReviewFilterAndSort(bool reviewed)
+    {
+        var data = Data([]);
+        await using var context = await Context(data);
+        var grid = context.Render<Page>().FindComponent<InvoiceGrid>();
+        typeof(InvoiceGrid).GetField("_sortColumn", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(grid.Instance, "IsReviewed");
+        var change = typeof(InvoiceGrid).GetMethod("OnBooleanColumnFilterChanged", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        await grid.InvokeAsync(() => (Task)change.Invoke(grid.Instance, ["IsReviewed", reviewed])!);
+        data.Verify(p => p.FetchAsync<ReadDocumentInvoiceOverviewDto>("api/DocumentInvoiceCandidates/overview",
+            It.Is<GridQuery>(q => q.SortColumn == "IsReviewed" && q.ColumnFilter["IsReviewed"] == reviewed.ToString().ToLowerInvariant())), Times.AtLeastOnce);
     }
 
     /// <summary>Real grid callbacks forward pagination, search, sort and scalar filters without changing their meaning.</summary>

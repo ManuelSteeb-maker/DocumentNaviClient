@@ -16,11 +16,11 @@ public sealed class ReadDocumentInvoiceOverviewDto : IHasId<Guid>
     public Guid DocumentId { get; set; }
 
     /// <summary>Reported invoice direction; validation alone does not establish tenant payment direction.</summary>
-    [GridColumn(DisplayName = "Documents.InvoiceOverview.ReportedDirection")]
+    [GridColumn(DisplayName = "Documents.InvoiceOverview.ReportedDirection", Translate = true)]
     public DocumentInvoiceKind Kind { get; set; }
 
     /// <summary>Candidate review status, not payment status.</summary>
-    [GridColumn(DisplayName = "Documents.InvoiceOverview.ValidationStatus")]
+    [GridColumn(DisplayName = "Documents.InvoiceOverview.ValidationStatus", Translate = true)]
     public DocumentInvoiceCandidateStatus Status { get; set; }
 
     /// <summary>Nullable invoice number.</summary>
@@ -87,4 +87,8 @@ public sealed class ReadDocumentInvoiceOverviewDto : IHasId<Guid>
     [GridColumn(Visible = true, DisplayName = "Documents.InvoiceOverview.SourceApprovalStatus")]
     [JsonConverter(typeof(JsonStringEnumConverter<DocumentApprovalStatus>))]
     public DocumentApprovalStatus SourceApprovalStatus { get; set; }
+
+    /// <summary>Whether the source extraction was approved automatically or manually, independent of candidate validation and payment.</summary>
+    [GridColumn(Visible = true, DisplayName = "Documents.InvoiceOverview.IsReviewed")]
+    public bool IsReviewed { get; set; }
 }

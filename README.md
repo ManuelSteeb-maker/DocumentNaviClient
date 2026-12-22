@@ -48,6 +48,8 @@ See [Architecture](Docs/ARCHITECTURE.md) and [Configuration](Docs/CONFIGURATION.
 
 This repository is a UI and HTTP/gRPC consumer. It does not own database migrations or document storage. `DocumentNaviService` owns document metadata, content, extraction, review, and processing behavior.
 
+Document field definitions can be managed at `/crm/documents/admin/field-definitions`. Choose a category or model when creating a definition; its field key and scope type cannot be changed afterwards. The API controls tenant ownership and visibility, including administrator-only global definitions. The management page requires the service's `definitionsFilter` endpoint and tenant-aware field-definition CRUD contract.
+
 ## Documentation
 
 - [Architecture](Docs/ARCHITECTURE.md)
