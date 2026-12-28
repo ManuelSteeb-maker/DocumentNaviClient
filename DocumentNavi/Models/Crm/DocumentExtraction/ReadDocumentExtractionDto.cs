@@ -131,6 +131,9 @@ public sealed class ReadDocumentExtractionDto
     /// <summary>Validation and cross-entity hints applying to this extraction.</summary>
     public List<DocumentReviewHint> Hints { get; set; } = [];
 
+    /// <summary>Historical automatic-approval evaluation for this extraction run, when available.</summary>
+    public DocumentAutoApprovalSnapshot? AutoApprovalSnapshot { get; set; }
+
     /// <summary>Independent financial-readiness state, not extraction approval.</summary>
     public DocumentFinancialReadinessStatus FinancialReadinessStatus { get; set; }
 
@@ -157,4 +160,38 @@ public sealed class ReadDocumentExtractionDto
 
     /// <summary>Currency of the authoritative posted source total.</summary>
     public string? AuthoritativeCurrency { get; set; }
+}
+
+/// <summary>Automatic-approval eligibility recorded when an extraction run was created.</summary>
+public sealed class DocumentAutoApprovalSnapshot
+{
+    /// <summary>Snapshot schema version.</summary>
+    public int Version { get; set; }
+    /// <summary>Version of the evaluated policy.</summary>
+    public string PolicyVersion { get; set; } = string.Empty;
+    /// <summary>Whether the run was eligible for automatic approval.</summary>
+    public bool IsEligible { get; set; }
+    /// <summary>Classification confidence at evaluation time, when known.</summary>
+    public decimal? ClassificationConfidence { get; set; }
+    /// <summary>Required classification confidence.</summary>
+    public decimal ClassificationThreshold { get; set; }
+    /// <summary>Required field confidence.</summary>
+    public decimal FieldConfidenceThreshold { get; set; }
+    /// <summary>Reasons that prevented automatic approval.</summary>
+    public List<DocumentAutoApprovalBlocker> Blockers { get; set; } = [];
+}
+
+/// <summary>One historical automatic-approval blocker and its optional field context.</summary>
+public sealed class DocumentAutoApprovalBlocker
+{
+    /// <summary>Stable reason code.</summary>
+    public string ReasonCode { get; set; } = string.Empty;
+    /// <summary>Optional field validation hint code.</summary>
+    public string? HintCode { get; set; }
+    /// <summary>Optional field key or path, including missing fields.</summary>
+    public string? FieldKey { get; set; }
+    /// <summary>Optional related entity identifier, not necessarily an extracted field.</summary>
+    public Guid? RelatedEntityId { get; set; }
+    /// <summary>Optional confidence recorded for the field.</summary>
+    public decimal? Confidence { get; set; }
 }

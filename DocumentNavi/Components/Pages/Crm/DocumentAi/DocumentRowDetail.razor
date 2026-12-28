@@ -17,6 +17,46 @@
     {
         <MudAlert Severity="Severity.Error">@LanguageService.T(errorKey)</MudAlert>
     }
+    @if (CanShowExtraction && extraction is { ApprovalStatus: DocumentApprovalStatus.Pending })
+    {
+        <MudAlert Severity="Severity.Info" Dense="true">
+            @if (extraction.AutoApprovalSnapshot is not { } snapshot)
+            {
+                @LanguageService.T("Documents.Pipeline.AutoApprovalSnapshotUnavailable")
+            }
+            else if (snapshot.IsEligible)
+            {
+                @LanguageService.T("Documents.Pipeline.AutoApprovalSnapshotEligible")
+            }
+            else
+            {
+                <MudText Typo="Typo.body2">@LanguageService.T("Documents.Pipeline.AutoApprovalBlockersHistorical")</MudText>
+                @if (snapshot.Blockers.Count == 0)
+                {
+                    @LanguageService.T("Documents.Pipeline.AutoApprovalBlockersUnavailable")
+                }
+                else
+                {
+                    <ul>
+                        @foreach (var blocker in snapshot.Blockers)
+                        {
+                            <li>
+                                @LanguageService.T(blocker.ReasonCode)
+                                @if (!string.IsNullOrWhiteSpace(blocker.FieldKey))
+                                {
+                                    <span>: @blocker.FieldKey</span>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(blocker.HintCode))
+                                {
+                                    <span> (@LanguageService.T(blocker.HintCode))</span>
+                                }
+                            </li>
+                        }
+                    </ul>
+                }
+            }
+        </MudAlert>
+    }
     @if (CanShowExtraction && extraction is not null)
     {
         <MudGrid>

@@ -398,6 +398,93 @@ public sealed class DocumentRowDetailTests
         Assert.Contains(context.Services.GetRequiredService<LanguageService>().T("Documents.Workspace.CapabilityUnavailable"), row.Markup);
     }
 
+    /// <summary>Backend snapshot blockers, including missing fields, are shown without extracting values.</summary>
+    [Fact]
+    public async Task PendingReview_ShowsHistoricalAutoApprovalBlockers()
+    {
+        var document = new DocumentMetadata { Id = Guid.NewGuid() };
+        var provider = Provider(document);
+        var detail = System.Text.Json.JsonSerializer.Deserialize<ReadDocumentExtractionDto>(
+            """{"approvalStatus":0,"autoApprovalSnapshot":{"version":1,"policyVersion":"v1","isEligible":false,"classificationThreshold":0.85,"fieldConfidenceThreshold":0.8,"blockers":[{"reasonCode":"documents.extraction_required_fields_missing","hintCode":"DocumentField.Required","fieldKey":"InvoiceDate","relatedEntityId":null},{"reasonCode":"documents.extraction_category_not_approved"}]}}""",
+            new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
+        detail.ApprovalStatus = DocumentApprovalStatus.Pending;
+        provider.Setup(p => p.SendAsync<ReadDocumentExtractionDto>($"api/Documents/{document.Id}/extraction?includeSteps=true",
+            HttpMethod.Get, null, null, It.IsAny<CancellationToken>())).ReturnsAsync(detail);
+        await using var context = await Context(provider);
+        var row = context.Render<DocumentRowDetail>(p => p.Add(c => c.Document, document));
+        var language = context.Services.GetRequiredService<LanguageService>();
+
+        Assert.Contains(language.T("Documents.Pipeline.AutoApprovalBlockersHistorical"), row.Markup);
+        Assert.Contains(language.T("documents.extraction_required_fields_missing"), row.Markup);
+        Assert.Contains(language.T("documents.extraction_category_not_approved"), row.Markup);
+        Assert.Contains(language.T("DocumentField.Required"), row.Markup);
+        Assert.Contains("InvoiceDate", row.Markup);
+        Assert.Equal(0.85m, detail.AutoApprovalSnapshot!.ClassificationThreshold);
+        Assert.Null(detail.AutoApprovalSnapshot.Blockers[0].RelatedEntityId);
+    }
+
+    /// <summary>Absent and eligible historical snapshots are not mistaken for blocking reasons.</summary>
+    [Theory]
+    [InlineData(false, "Documents.Pipeline.AutoApprovalSnapshotUnavailable")]
+    [InlineData(true, "Documents.Pipeline.AutoApprovalSnapshotEligible")]
+    public async Task PendingReview_ExplainsSnapshotsWithoutBlockers(bool eligible, string expectedKey)
+    {
+        var document = new DocumentMetadata { Id = Guid.NewGuid() };
+        var provider = Provider(document);
+        var detail = new ReadDocumentExtractionDto
+        {
+            ApprovalStatus = DocumentApprovalStatus.Pending,
+            AutoApprovalSnapshot = eligible ? new DocumentAutoApprovalSnapshot { IsEligible = true } : null
+        };
+        provider.Setup(p => p.SendAsync<ReadDocumentExtractionDto>($"api/Documents/{document.Id}/extraction?includeSteps=true",
+            HttpMethod.Get, null, null, It.IsAny<CancellationToken>())).ReturnsAsync(detail);
+        await using var context = await Context(provider);
+        var row = context.Render<DocumentRowDetail>(p => p.Add(c => c.Document, document));
+        var language = context.Services.GetRequiredService<LanguageService>();
+
+        Assert.Contains(language.T(expectedKey), row.Markup);
+        Assert.DoesNotContain(language.T("Documents.Pipeline.AutoApprovalBlockersHistorical"), row.Markup);
+    }
+
+    /// <summary>Refreshing the current run replaces old reasons and final approval hides the pending-review explanation.</summary>
+    [Fact]
+    public async Task ReviewReasons_RefreshWithRunAndHideAfterApproval()
+    {
+        var document = new DocumentMetadata { Id = Guid.NewGuid() };
+        var provider = Provider(document);
+        var detail = new ReadDocumentExtractionDto
+        {
+            ApprovalStatus = DocumentApprovalStatus.Pending,
+            AutoApprovalSnapshot = new DocumentAutoApprovalSnapshot
+            {
+                Blockers = [new DocumentAutoApprovalBlocker { ReasonCode = "documents.first_reason" }]
+            }
+        };
+        provider.Setup(p => p.SendAsync<ReadDocumentExtractionDto>($"api/Documents/{document.Id}/extraction?includeSteps=true",
+            HttpMethod.Get, null, null, It.IsAny<CancellationToken>())).ReturnsAsync(() => detail);
+        await using var context = await Context(provider);
+        var row = context.Render<DocumentRowDetail>(p => p.Add(c => c.Document, document));
+        var language = context.Services.GetRequiredService<LanguageService>();
+        Assert.Contains(language.T("documents.first_reason"), row.Markup);
+
+        detail = new ReadDocumentExtractionDto
+        {
+            ApprovalStatus = DocumentApprovalStatus.Pending,
+            AutoApprovalSnapshot = new DocumentAutoApprovalSnapshot
+            {
+                Blockers = [new DocumentAutoApprovalBlocker { ReasonCode = "documents.second_reason" }]
+            }
+        };
+        row.Render(p => p.Add(c => c.RefreshVersion, 1));
+        Assert.DoesNotContain(language.T("documents.first_reason"), row.Markup);
+        Assert.Contains(language.T("documents.second_reason"), row.Markup);
+
+        detail.ApprovalStatus = DocumentApprovalStatus.Approved;
+        row.Render(p => p.Add(c => c.RefreshVersion, 2));
+        Assert.DoesNotContain(language.T("documents.second_reason"), row.Markup);
+        Assert.DoesNotContain(language.T("Documents.Pipeline.AutoApprovalBlockersHistorical"), row.Markup);
+    }
+
     private static async Task<BunitContext> Context(Mock<ICqrsDataProvider> provider)
     {
         var context = await DocumentsRazorTests.CreateContext("admin", services => services.AddSingleton(provider.Object));
