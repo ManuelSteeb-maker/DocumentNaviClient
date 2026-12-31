@@ -63,6 +63,56 @@
 	{
 		<MudTabs Outlined="true" Rounded="true" Class="mt-2" ActivePanelIndex="@activeWorkspaceTabIndex" ActivePanelIndexChanged="OnWorkspaceTabChangedAsync">
 			<MudTabPanel Text="@LanguageService.T("Documents.Tab.Documents")">
+                <section aria-label="@LanguageService.T("Documents.Folders.Title")" class="mb-4">
+                    <h2>@LanguageService.T("Documents.Folders.Title")</h2>
+                    <button type="button" disabled="@folderBusy" @onclick="ReloadFoldersAsync">@LanguageService.T("Documents.Folders.Refresh")</button>
+                    @if (folderBusy)
+                    {
+                        <p role="status">@LanguageService.T("Documents.Folders.Loading")</p>
+                    }
+                    @if (folderError is not null)
+                    {
+                        <p role="alert">@LanguageService.T(folderError)</p>
+                    }
+                    @if (foldersAvailable)
+                    {
+                        <ul aria-label="@LanguageService.T("Documents.Folders.Tree")">
+                            @FolderTree(null, new HashSet<Guid>())
+                        </ul>
+                        @if (UnreachableFolders.Count > 0)
+                        {
+                            <p role="alert">@LanguageService.T("Documents.Folders.Inaccessible")</p>
+                            <ul>
+                                @foreach (var folder in UnreachableFolders)
+                                {
+                                    <li>
+                                        @folder.Name (@folder.Id)
+                                        <button type="button" disabled="@folderBusy" aria-label="@(LanguageService.T("Documents.Folders.Edit") + " " + folder.Name)" @onclick="() => StartEditFolder(folder)">@LanguageService.T("Documents.Folders.Edit")</button>
+                                        <button type="button" disabled="@folderBusy" aria-label="@(LanguageService.T("Documents.Folders.Delete") + " " + folder.Name)" @onclick="() => DeleteFolderAsync(folder)">@LanguageService.T("Documents.Folders.Delete")</button>
+                                    </li>
+                                }
+                            </ul>
+                        }
+                        <button type="button" disabled="@folderBusy" @onclick="StartCreateRoot">@LanguageService.T("Documents.Folders.CreateRoot")</button>
+                        @if (folderEditing)
+                        {
+                            <div>
+                                <label for="folder-name">@LanguageService.T("Documents.Folders.Name")</label>
+                                <input id="folder-name" maxlength="200" @bind="folderName" disabled="@folderBusy" />
+                                <label for="folder-parent">@LanguageService.T("Documents.Folders.Parent")</label>
+                                <select id="folder-parent" @bind="folderParent" disabled="@folderBusy">
+                                    <option value="">@LanguageService.T("Documents.Folders.Root")</option>
+                                    @foreach (var folder in ValidParents)
+                                    {
+                                        <option value="@folder.Id">@folder.Path</option>
+                                    }
+                                </select>
+                                <button type="button" disabled="@folderBusy" @onclick="SaveFolderAsync">@LanguageService.T("Documents.Folders.Save")</button>
+                                <button type="button" disabled="@folderBusy" @onclick="CancelFolderEdit">@LanguageService.T("Common.Cancel")</button>
+                            </div>
+                        }
+                    }
+                </section>
 				@if (hasExportCapability == false)
 				{
 					<MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">@LanguageService.T("Documents.Workspace.CapabilityUnavailable")</MudAlert>
@@ -158,6 +208,31 @@
 </PermissonGate>
 
 @code{
+    private RenderFragment FolderTree(Guid? parentId, HashSet<Guid> ancestors) => @<text>
+        @foreach (var folder in folders.Where(f => f.ParentId == parentId).OrderBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase))
+        {
+            if (ancestors.Contains(folder.Id)) continue;
+            var nextAncestors = new HashSet<Guid>(ancestors) { folder.Id };
+            var hasChildren = folders.Any(f => f.ParentId == folder.Id);
+            <li @key="folder.Id">
+                @if (hasChildren)
+                {
+                    <button type="button" aria-expanded="@expandedFolders.Contains(folder.Id).ToString().ToLowerInvariant()"
+                            aria-label="@(LanguageService.T(expandedFolders.Contains(folder.Id) ? "Documents.Folders.Collapse" : "Documents.Folders.Expand") + " " + folder.Name)"
+                            @onclick="() => ToggleFolder(folder.Id)">@(expandedFolders.Contains(folder.Id) ? "−" : "+")</button>
+                }
+                <span>@folder.Name</span>
+                <button type="button" disabled="@folderBusy" aria-label="@(LanguageService.T("Documents.Folders.CreateChild") + " " + folder.Name)" @onclick="() => StartCreateChild(folder)">@LanguageService.T("Documents.Folders.CreateChild")</button>
+                <button type="button" disabled="@folderBusy" aria-label="@(LanguageService.T("Documents.Folders.Edit") + " " + folder.Name)" @onclick="() => StartEditFolder(folder)">@LanguageService.T("Documents.Folders.Edit")</button>
+                <button type="button" disabled="@folderBusy" aria-label="@(LanguageService.T("Documents.Folders.Delete") + " " + folder.Name)" @onclick="() => DeleteFolderAsync(folder)">@LanguageService.T("Documents.Folders.Delete")</button>
+                @if (hasChildren && expandedFolders.Contains(folder.Id))
+                {
+                    <ul>@FolderTree(folder.Id, nextAncestors)</ul>
+                }
+            </li>
+        }
+    </text>;
+
     private RenderFragment<DocumentMetadata> renderFragment => d =>
         @<DocumentRowDetail @key="d.Id" Document="@d" RefreshVersion="@detailVersion"
                             ReviewReturnUrl="@CurrentDocumentsContextPath"
@@ -167,8 +242,25 @@
         new Dictionary<string, RenderFragment<DocumentMetadata>>(StringComparer.OrdinalIgnoreCase)
         {
             [nameof(DocumentMetadata.Title)] = d =>
-                @<span>@d.Title <MudButton Href="@($"/crm/documents/review/{d.Id}?facet=pending{(bulkReviewJobId is { } job ? $"&jobId={job}" : "")}")"
-                                         Size="Size.Small">@LanguageService.T("Documents.OpenReview")</MudButton></span>, 
+                @<div>
+                    <span>@d.Title</span>
+                    <MudButton Href="@($"/crm/documents/review/{d.Id}?facet=pending{(bulkReviewJobId is { } job ? $"&jobId={job}" : "")}")"
+                               Size="Size.Small">@LanguageService.T("Documents.OpenReview")</MudButton>
+                    <div>@LanguageService.T("Documents.Folders.Path"): @FolderPath(d)</div>
+                    <label for="@($"document-folder-{d.Id}")">@LanguageService.T("Documents.Folders.Assign")</label>
+                    <select @key="(d.Id, assignmentVersion)" id="@($"document-folder-{d.Id}")" value="@(d.FolderId?.ToString() ?? "")" disabled="@(!foldersAvailable || folderBusy)"
+                            @onchange="e => AssignFolderAsync(d, e.Value?.ToString())">
+                        <option value="">@LanguageService.T("Documents.Folders.Unassigned")</option>
+                        @if (d.FolderId is { } currentId && !folders.Any(f => f.Id == currentId))
+                        {
+                            <option value="@currentId">@LanguageService.T("Documents.Folders.Unknown") (@currentId)</option>
+                        }
+                        @foreach (var folder in folders)
+                        {
+                            <option value="@folder.Id">@folder.Path</option>
+                        }
+                    </select>
+                </div>,
             [nameof(DocumentMetadata.ProcessingStatus)] = d =>
                 @<MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
                     <StatusChip Severity="@(d.ProcessingStatus == DocumentProcessingStatus.Failed ? StatusSeverity.Error :

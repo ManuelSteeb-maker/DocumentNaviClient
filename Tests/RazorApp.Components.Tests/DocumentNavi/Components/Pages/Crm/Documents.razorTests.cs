@@ -23,8 +23,11 @@ using Razor.Services;
 using Razor.SignalR;
 using Razor.Uploads;
 using System.Net;
+using System.Net.Http.Json;
 using System.Reflection;
 using System.Text;
+using System.Text.Json;
+using Razor.Http;
 using DocumentNavi.Models.Crm;
 using DocumentGrid = Razor.Components.GenericGrid.GenericGrid<DocumentNavi.Models.Crm.DocumentMetadata>;
 using DocumentsPage = global::DocumentNavi.Components.Pages.Crm.DocumentAi.Documents;
@@ -553,6 +556,169 @@ public sealed class DocumentsRazorTests
     private static string Translate(BunitContext context, string key) =>
         context.Services.GetRequiredService<LanguageService>().T(key);
 
+    /// <summary>Folders are loaded independently of the unfiltered document grid, including empty children.</summary>
+    [Fact]
+    public async Task Folders_RenderAndExpandWithoutChangingGridQuery()
+    {
+        var root = Guid.NewGuid();
+        var child = Guid.NewGuid();
+        var handler = new FolderHandler { Folders = [new { id = root, name = "Root", parentId = (Guid?)null, path = "/Root" }, new { id = child, name = "Empty", parentId = (Guid?)root, path = "/Root/Empty" }] };
+        await using var context = await FolderContext(handler);
+        var page = context.Render<DocumentsPage>();
+        page.WaitForAssertion(() => Assert.Contains("Root", page.Markup));
+        Assert.DoesNotContain("Empty", page.Markup);
+        page.Find($"button[aria-label='{Translate(context, "Documents.Folders.Expand")} Root']").Click();
+        Assert.Contains("Empty", page.Markup);
+        var grid = page.FindComponent<DocumentGrid>().Instance;
+        Assert.Equal("api/Documents", grid.ApiEndpoint);
+        Assert.True(grid.EnableSelectionColumn);
+        Assert.True(grid.EnableRowExpansion);
+        Assert.Contains(nameof(DocumentMetadata.Title), grid.CellTemplates!.Keys);
+        Assert.Null(typeof(DocumentMetadata).GetProperty("FolderPath"));
+    }
+
+    /// <summary>Folder creation trims the name and sends only the expected parent and name.</summary>
+    [Fact]
+    public async Task FolderCreate_ValidatesAndPostsContract()
+    {
+        var root = Guid.NewGuid();
+        var handler = new FolderHandler { Folders = [new { id = root, name = "Root", parentId = (Guid?)null, path = "/Root" }] };
+        await using var context = await FolderContext(handler);
+        var page = context.Render<DocumentsPage>();
+        page.WaitForAssertion(() => Assert.Contains("Root", page.Markup));
+        page.Find($"button[aria-label='{Translate(context, "Documents.Folders.CreateChild")} Root']").Click();
+        page.Find("#folder-name").Change("   ");
+        await InvokePageAsync(page, "SaveFolderAsync");
+        Assert.DoesNotContain(handler.Requests, r => r.Method == HttpMethod.Post);
+        page.Find("#folder-name").Change("  Invoices  ");
+        await InvokePageAsync(page, "SaveFolderAsync");
+        var write = Assert.Single(handler.Requests.Where(r => r.Method == HttpMethod.Post));
+        Assert.Equal("/api/DocumentFolders", write.Path);
+        Assert.Equal("Invoices", write.Body!.Value.GetProperty("name").GetString());
+        Assert.Equal(root, write.Body.Value.GetProperty("parentId").GetGuid());
+        Assert.Equal(2, write.Body.Value.EnumerateObject().Count());
+    }
+
+    /// <summary>Moves exclude descendants, and conflicts are not mistaken for successful no-content writes.</summary>
+    [Fact]
+    public async Task FolderMoveAndDelete_RejectInvalidMoveAndConflict()
+    {
+        var root = Guid.NewGuid();
+        var child = Guid.NewGuid();
+        var handler = new FolderHandler { Folders = [new { id = root, name = "Root", parentId = (Guid?)null, path = "/Root" }, new { id = child, name = "Child", parentId = (Guid?)root, path = "/Root/Child" }], WriteStatus = HttpStatusCode.Conflict };
+        await using var context = await FolderContext(handler);
+        var page = context.Render<DocumentsPage>();
+        page.WaitForAssertion(() => Assert.Contains("Root", page.Markup));
+        page.Find($"button[aria-label='{Translate(context, "Documents.Folders.Edit")} Root']").Click();
+        Assert.DoesNotContain(page.FindAll("#folder-parent option"), option => option.GetAttribute("value") == child.ToString());
+        typeof(DocumentsPage).GetField("folderParent", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(page.Instance, child.ToString());
+        await InvokePageAsync(page, "SaveFolderAsync");
+        Assert.Equal("Documents.Folders.InvalidMove", typeof(DocumentsPage).GetField("folderError", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(page.Instance));
+        Assert.DoesNotContain(handler.Requests, r => r.Method == HttpMethod.Put);
+        var send = typeof(DocumentsPage).GetMethod("SendFolderWriteAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var result = await page.InvokeAsync(() => (Task<bool>)send.Invoke(page.Instance, [HttpMethod.Delete, $"api/DocumentFolders/{child}", null])!);
+        Assert.False(result);
+        Assert.Equal("Documents.Folders.NotEmpty", typeof(DocumentsPage).GetField("folderError", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(page.Instance));
+    }
+
+    /// <summary>Editing a folder submits its renamed value and new parent to the folder endpoint.</summary>
+    [Fact]
+    public async Task FolderEdit_RenamesAndMoves()
+    {
+        var id = Guid.NewGuid();
+        var parent = Guid.NewGuid();
+        var handler = new FolderHandler
+        {
+            Folders = [new { id, name = "Old", parentId = (Guid?)null, path = "/Old" }, new { id = parent, name = "Target", parentId = (Guid?)null, path = "/Target" }]
+        };
+        await using var context = await FolderContext(handler);
+        var page = context.Render<DocumentsPage>();
+        page.WaitForAssertion(() => Assert.Contains("Old", page.Markup));
+        page.Find($"button[aria-label='{Translate(context, "Documents.Folders.Edit")} Old']").Click();
+        page.Find("#folder-name").Change(" New ");
+        page.Find("#folder-parent").Change(parent.ToString());
+        await InvokePageAsync(page, "SaveFolderAsync");
+        var write = Assert.Single(handler.Requests.Where(r => r.Method == HttpMethod.Put));
+        Assert.Equal($"/api/DocumentFolders/{id}", write.Path);
+        Assert.Equal("New", write.Body!.Value.GetProperty("name").GetString());
+        Assert.Equal(parent, write.Body.Value.GetProperty("parentId").GetGuid());
+        Assert.True(handler.Requests.Count(r => r.Method == HttpMethod.Get) >= 2);
+    }
+
+    /// <summary>Failures remain retryable and unknown assignments never display as unassigned.</summary>
+    [Fact]
+    public async Task FolderLoadFailure_AndAssignmentUseExplicitHttpStatus()
+    {
+        var id = Guid.NewGuid();
+        var unknown = Guid.NewGuid();
+        var handler = new FolderHandler { ReadStatus = HttpStatusCode.Forbidden };
+        await using var context = await FolderContext(handler);
+        var page = context.Render<DocumentsPage>();
+        page.WaitForAssertion(() => Assert.Contains(Translate(context, "Documents.Folders.LoadError"), page.Markup));
+        handler.ReadStatus = HttpStatusCode.OK;
+        handler.Folders = [new { id, name = "Root", parentId = (Guid?)null, path = "/Root" }];
+        await InvokePageAsync(page, "ReloadFoldersAsync");
+        var document = new DocumentMetadata { Id = Guid.NewGuid(), FolderId = unknown };
+        var path = typeof(DocumentsPage).GetMethod("FolderPath", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        Assert.Contains(unknown.ToString(), (string)path.Invoke(page.Instance, [document])!);
+        await InvokePageAsync(page, "AssignFolderAsync", document, id.ToString());
+        var write = Assert.Single(handler.Requests.Where(r => r.Method == HttpMethod.Put));
+        Assert.Equal($"/api/Documents/{document.Id}/folder", write.Path);
+        Assert.Equal(id, write.Body!.Value.GetProperty("folderId").GetGuid());
+        Assert.Equal(id, document.FolderId);
+        await InvokePageAsync(page, "AssignFolderAsync", document, "");
+        Assert.Null(document.FolderId);
+        Assert.Equal(JsonValueKind.Null, handler.Requests.Last(r => r.Method == HttpMethod.Put).Body!.Value.GetProperty("folderId").ValueKind);
+    }
+
+    /// <summary>A rejected assignment preserves the previous folder; retry and server validation remain visible.</summary>
+    [Fact]
+    public async Task FolderAssignment_RejectionPreservesOriginalAndAllowsRetry()
+    {
+        var target = Guid.NewGuid();
+        var handler = new FolderHandler
+        {
+            Folders = [new { id = target, name = "Root", parentId = (Guid?)null, path = "/Root" }],
+            WriteStatus = HttpStatusCode.BadRequest,
+            ErrorBody = """{"code":"InvalidParent"}"""
+        };
+        await using var context = await FolderContext(handler);
+        var page = context.Render<DocumentsPage>();
+        page.WaitForAssertion(() => Assert.Contains("Root", page.Markup));
+        var document = new DocumentMetadata { Id = Guid.NewGuid() };
+        await InvokePageAsync(page, "AssignFolderAsync", document, target.ToString());
+        Assert.Null(document.FolderId);
+        Assert.Equal("Documents.Folders.InvalidParent", typeof(DocumentsPage).GetField("folderError", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(page.Instance));
+        handler.WriteStatus = HttpStatusCode.NoContent;
+        await InvokePageAsync(page, "AssignFolderAsync", document, target.ToString());
+        Assert.Equal(target, document.FolderId);
+    }
+
+    private static Task InvokePageAsync(IRenderedComponent<DocumentsPage> page, string method, params object?[] arguments) =>
+        page.InvokeAsync(() => (Task)typeof(DocumentsPage).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(page.Instance, arguments)!);
+
+    private static Task<BunitContext> FolderContext(FolderHandler handler) =>
+        CreateContext("admin", services => services.AddScoped(sp => new UserAuthenticatedHttpClient(
+            new HttpClient(handler) { BaseAddress = new Uri("https://localhost/") }, sp.GetRequiredService<CurrentUserService>())));
+
+    private sealed class FolderHandler : HttpMessageHandler
+    {
+        public object[] Folders { get; set; } = [];
+        public HttpStatusCode ReadStatus { get; set; } = HttpStatusCode.OK;
+        public HttpStatusCode WriteStatus { get; set; } = HttpStatusCode.NoContent;
+        public string ErrorBody { get; set; } = "";
+        public List<(HttpMethod Method, string Path, JsonElement? Body)> Requests { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            JsonElement? body = request.Content is null ? null : JsonDocument.Parse(await request.Content.ReadAsStringAsync(cancellationToken)).RootElement.Clone();
+            Requests.Add((request.Method, request.RequestUri!.AbsolutePath, body));
+            return request.Method == HttpMethod.Get
+                ? new HttpResponseMessage(ReadStatus) { Content = JsonContent.Create(Folders) }
+                : new HttpResponseMessage(WriteStatus) { Content = new StringContent(ErrorBody) };
+        }
+    }
+
     /// <summary>Creates the real app service fixture, anonymous by default, with optional test service replacements.</summary>
     internal static async Task<BunitContext> CreateContext(string? role = null, Action<IServiceCollection>? configure = null)
     {
@@ -600,6 +766,8 @@ public sealed class DocumentsRazorTests
         global::RazorApp.Components.Tests.Support.TestAuthorizationBackend.Register(context.Services, role);
 
         context.Services.AddSingleton<IOptions<DocumentUploadOptions>>(Options.Create(new DocumentUploadOptions()));
+        context.Services.AddScoped(sp => new UserAuthenticatedHttpClient(
+            new HttpClient(new FolderHandler()) { BaseAddress = new Uri("https://localhost/") }, sp.GetRequiredService<CurrentUserService>()));
         configure?.Invoke(context.Services);
 
         var language = context.Services.GetRequiredService<LanguageService>();

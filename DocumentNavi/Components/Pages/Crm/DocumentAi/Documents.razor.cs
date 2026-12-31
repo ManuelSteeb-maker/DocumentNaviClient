@@ -14,6 +14,8 @@ using Razor.Grid;
 using Razor.Http;
 using Razor.Uploads;
 using System.Text.Json;
+using System.Net;
+using System.Net.Http.Json;
 using DocumentNavi.Models.Crm;
 using DocumentNavi.Models.Crm.DocumentExtraction;
 
@@ -58,6 +60,17 @@ public partial class Documents
     private bool loadingOperationalSettings;
     private string activeSavedViewKey = AllSavedViewKey;
     private Guid operationalViewSettingId;
+    private const string FolderEndpoint = "api/DocumentFolders";
+    private List<FolderDto> folders = [];
+    private readonly HashSet<Guid> expandedFolders = [];
+    private int assignmentVersion;
+    private bool foldersAvailable;
+    private bool folderBusy;
+    private string? folderError;
+    private bool folderEditing;
+    private Guid? editingFolderId;
+    private string folderName = "";
+    private string folderParent = "";
 
     private static readonly JsonSerializerOptions SavedViewJsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -112,6 +125,9 @@ public partial class Documents
     [Inject]
     private NavigationManager Navigation { get; set; } = default!;
 
+    [Inject]
+    private UserAuthenticatedHttpClient FolderHttpClient { get; set; } = default!;
+
     private bool CanManageDocuments => canManageDocuments;
     private int activeWorkspaceTabIndex;
     private string CurrentDocumentsContextPath => BuildDocumentsContextPath(activeWorkspaceTabIndex == 1 ? ExtractionsViewKey : DocumentsViewKey);
@@ -137,6 +153,7 @@ public partial class Documents
             return;
 
         await LoadOperationalViewAsync();
+        await ReloadFoldersAsync();
     }
 
     /// <inheritdoc />
@@ -532,6 +549,237 @@ public partial class Documents
         if (notification.Endpoint.TrimStart('/') == requestEndpoint?.TrimStart('/'))
             requestError = notification.Error;
         return Task.CompletedTask;
+    }
+
+    private sealed class FolderDto
+    {
+        public Guid Id { get; set; }
+        public string Name { get; set; } = "";
+        public Guid? ParentId { get; set; }
+        public Guid TenantId { get; set; }
+        public string Path { get; set; } = "";
+    }
+
+    private IEnumerable<FolderDto> ValidParents => folders
+        .Where(f => !editingFolderId.HasValue || !IsDescendantOrSelf(f.Id, editingFolderId.Value))
+        .OrderBy(f => f.Path, StringComparer.CurrentCultureIgnoreCase);
+
+    private List<FolderDto> UnreachableFolders => folders.Where(folder =>
+    {
+        var visited = new HashSet<Guid>();
+        FolderDto? current = folder;
+        while (current is not null && visited.Add(current.Id))
+        {
+            if (current.ParentId is null) return false;
+            current = folders.FirstOrDefault(f => f.Id == current.ParentId);
+        }
+        return true;
+    }).ToList();
+
+    private bool IsDescendantOrSelf(Guid candidate, Guid ancestor)
+    {
+        var visited = new HashSet<Guid>();
+        Guid? current = candidate;
+        while (current is { } id && visited.Add(id))
+        {
+            if (id == ancestor) return true;
+            current = folders.FirstOrDefault(f => f.Id == id)?.ParentId;
+        }
+        return false;
+    }
+
+    private void ToggleFolder(Guid id)
+    {
+        if (!expandedFolders.Add(id))
+            expandedFolders.Remove(id);
+    }
+
+    private void StartCreateRoot()
+    {
+        editingFolderId = null;
+        folderName = "";
+        folderParent = "";
+        folderEditing = true;
+        folderError = null;
+    }
+
+    private void StartCreateChild(FolderDto parent)
+    {
+        StartCreateRoot();
+        folderParent = parent.Id.ToString();
+        expandedFolders.Add(parent.Id);
+    }
+
+    private void StartEditFolder(FolderDto folder)
+    {
+        editingFolderId = folder.Id;
+        folderName = folder.Name;
+        folderParent = folder.ParentId is { } parent && folders.Any(f => f.Id == parent) ? parent.ToString() : "";
+        folderEditing = true;
+        folderError = null;
+    }
+
+    private void CancelFolderEdit() => folderEditing = false;
+
+    private string FolderPath(DocumentMetadata document) => document.FolderId is not { } id
+        ? LanguageService.T("Documents.Folders.Unassigned")
+        : !foldersAvailable
+            ? LanguageService.T("Documents.Folders.Unavailable")
+            : folders.FirstOrDefault(f => f.Id == id)?.Path ?? $"{LanguageService.T("Documents.Folders.Unknown")} ({id})";
+
+    private async Task ReloadFoldersAsync()
+    {
+        if (folderBusy) return;
+        folderBusy = true;
+        try { await LoadFoldersCoreAsync(); }
+        finally { folderBusy = false; }
+    }
+
+    private async Task LoadFoldersCoreAsync()
+    {
+        folderError = null;
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, FolderEndpoint);
+            using var response = await FolderHttpClient.SendAsync(request, lifetime.Token);
+            if (!response.IsSuccessStatusCode)
+            {
+                foldersAvailable = false;
+                folderError = "Documents.Folders.LoadError";
+                return;
+            }
+            var result = await response.Content.ReadFromJsonAsync<List<FolderDto>>(cancellationToken: lifetime.Token);
+            if (result is null || result.Any(f => f is null || f.Id == Guid.Empty || f.Name is null || f.Path is null) || result.Select(f => f.Id).Distinct().Count() != result.Count)
+                throw new JsonException();
+            folders = result;
+            foldersAvailable = true;
+            expandedFolders.IntersectWith(folders.Select(f => f.Id));
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or UnauthorizedAccessException or InvalidOperationException or TaskCanceledException)
+        {
+            foldersAvailable = false;
+            folderError = "Documents.Folders.LoadError";
+        }
+    }
+
+    private async Task SaveFolderAsync()
+    {
+        if (folderBusy || !foldersAvailable) return;
+        var name = folderName.Trim();
+        if (name.Length is < 1 or > 200)
+        {
+            folderError = "Documents.Folders.InvalidName";
+            return;
+        }
+        Guid? parent = null;
+        if (folderParent.Length > 0)
+        {
+            if (!Guid.TryParse(folderParent, out var parentId) || !folders.Any(f => f.Id == parentId))
+            {
+                folderError = "Documents.Folders.InvalidParent";
+                return;
+            }
+            if (editingFolderId is { } id && IsDescendantOrSelf(parentId, id))
+            {
+                folderError = "Documents.Folders.InvalidMove";
+                return;
+            }
+            parent = parentId;
+        }
+        var endpoint = editingFolderId is { } folderId ? $"{FolderEndpoint}/{folderId}" : FolderEndpoint;
+        var method = editingFolderId.HasValue ? HttpMethod.Put : HttpMethod.Post;
+        folderBusy = true;
+        folderError = null;
+        try
+        {
+            if (await SendFolderWriteAsync(method, endpoint, new { name, parentId = parent }))
+            {
+                folderEditing = false;
+                if (parent is { } parentId) expandedFolders.Add(parentId);
+                await LoadFoldersCoreAsync();
+            }
+        }
+        finally { folderBusy = false; }
+    }
+
+    private async Task DeleteFolderAsync(FolderDto folder)
+    {
+        if (folderBusy || !foldersAvailable) return;
+        folderBusy = true;
+        folderError = null;
+        try
+        {
+            if (folders.Any(f => f.ParentId == folder.Id))
+            {
+                folderError = "Documents.Folders.NotEmpty";
+                return;
+            }
+            if (await Dialogs.ShowMessageBoxAsync(LanguageService.T("Documents.Folders.Delete"),
+                $"{LanguageService.T("Documents.Folders.DeleteConfirm")} {folder.Name}", yesText: LanguageService.T("Documents.Folders.Delete"),
+                cancelText: LanguageService.T("Common.Cancel")) != true) return;
+            if (await SendFolderWriteAsync(HttpMethod.Delete, $"{FolderEndpoint}/{folder.Id}", null))
+            {
+                if (editingFolderId == folder.Id) folderEditing = false;
+                await LoadFoldersCoreAsync();
+            }
+        }
+        finally { folderBusy = false; }
+    }
+
+    private async Task AssignFolderAsync(DocumentMetadata document, string? selectedValue)
+    {
+        if (folderBusy || !foldersAvailable) return;
+        var value = selectedValue ?? "";
+        Guid? folderId = null;
+        if (value.Length > 0)
+        {
+            if (!Guid.TryParse(value, out var id) || !folders.Any(f => f.Id == id))
+            {
+                folderError = "Documents.Folders.InvalidParent";
+                assignmentVersion++;
+                return;
+            }
+            folderId = id;
+        }
+        folderBusy = true;
+        folderError = null;
+        try
+        {
+            if (await SendFolderWriteAsync(HttpMethod.Put, $"api/Documents/{document.Id}/folder", new { folderId }))
+            {
+                document.FolderId = folderId;
+                if (documentGrid is not null) await documentGrid.RefreshAsync();
+            }
+        }
+        finally { folderBusy = false; assignmentVersion++; }
+    }
+
+    private async Task<bool> SendFolderWriteAsync(HttpMethod method, string endpoint, object? body)
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(method, endpoint);
+            if (body is not null) request.Content = JsonContent.Create(body);
+            using var response = await FolderHttpClient.SendAsync(request, lifetime.Token);
+            if (response.IsSuccessStatusCode) return true;
+            var errorBody = await response.Content.ReadAsStringAsync(lifetime.Token);
+            folderError = response.StatusCode switch
+            {
+                HttpStatusCode.Conflict => "Documents.Folders.NotEmpty",
+                HttpStatusCode.NotFound => "Documents.Folders.NotFound",
+                HttpStatusCode.BadRequest when errorBody.Contains("InvalidName", StringComparison.OrdinalIgnoreCase) => "Documents.Folders.InvalidName",
+                HttpStatusCode.BadRequest when errorBody.Contains("InvalidParent", StringComparison.OrdinalIgnoreCase) => "Documents.Folders.InvalidParent",
+                HttpStatusCode.BadRequest when errorBody.Contains("InvalidMove", StringComparison.OrdinalIgnoreCase) => "Documents.Folders.InvalidMove",
+                _ => "Documents.Folders.SaveError"
+            };
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception ex) when (ex is HttpRequestException or UnauthorizedAccessException or InvalidOperationException or TaskCanceledException)
+        {
+            folderError = "Documents.Folders.SaveError";
+        }
+        return false;
     }
 
     private async Task<(DocumentMetadata? Metadata, bool NotFound)> SendDocumentMetadataAsync(Guid documentId, CancellationToken token)
