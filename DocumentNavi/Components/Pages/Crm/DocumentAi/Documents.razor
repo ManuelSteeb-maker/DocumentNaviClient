@@ -76,9 +76,31 @@
 					<MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">@LanguageService.T("Documents.Workspace.CapabilityUnavailable")</MudAlert>
 				}
 
+				<DocumentUpload TResponse="DocumentMetadata"
+								@ref="documentUpload"
+								Mode="DocumentUploadRenderMode.SidePanel"
+								ShowSidePanelTrigger="false"
+								AllowMultiple="true"
+								ShowScanOnUploadToggle="true"
+								@bind-ScanOnUpload="scanOnUpload"
+								UploadRequest="@CreateUploadRequest()"
+								ShowCancelAction="true"
+								TitleKey="Documents.Upload.Title"
+								HelpTextKey="Documents.Upload.Help"
+								BuildFormFields="@BuildFormFields"
+								OnBulkUploaded="@HandleBulkUploadedAsync"
+								ServerMessageDialogConfirmTextKey="Documents.Upload.Confirm"
+								ShowSuccessServerMessageDialogs="false"
+								ServerMessageDisplayMode="@DocumentUploadServerMessageDisplayMode.Dialog"
+								ServerMessageDialogTrigger="@DocumentUploadServerMessageDialogTrigger.All"
+								OnCompleted="@(async () => await HandleUploadCompletedAsync())" />
+
 				<GenericGrid @ref="documentGrid"
 							 TItem="DocumentMetadata"
 							 ApiEndpoint="@DocumentApiEndpoint"
+							 EnableActionHeaderClick="true"
+							 ShowActionHeaderButtonWithTemplate="true"
+							 OnActionHeaderClick="OpenDocumentUploadAsync"
 							 EnableDeleteAction="true"
 							 UseFullDeleteAction="true"
 							 OnDeleteAction="@DeleteDocumentAsync"
@@ -143,23 +165,6 @@
 					</RowActionsTemplate>
 					<ToolbarContent>
 						<MudButton Href="@ReviewWorkspaceHref" StartIcon="@Icons.Material.Filled.FactCheck">@LanguageService.T("Nav.DocumentReview")</MudButton>
-						<DocumentUpload TResponse="DocumentMetadata"
-										Mode="DocumentUploadRenderMode.SidePanel"
-										Presentation="DocumentUploadPresentation.ToolbarButton"
-										AllowMultiple="true"
-										ShowScanOnUploadToggle="true"
-										@bind-ScanOnUpload="scanOnUpload"
-										UploadRequest="@CreateUploadRequest()"
-										ShowCancelAction="true"
-										TitleKey="Documents.Upload.Title"
-										HelpTextKey="Documents.Upload.Help"
-										BuildFormFields="@BuildFormFields"
-										OnBulkUploaded="@HandleBulkUploadedAsync"
-										ServerMessageDialogConfirmTextKey="Documents.Upload.Confirm"
-										ShowSuccessServerMessageDialogs="false"
-										ServerMessageDisplayMode="@DocumentUploadServerMessageDisplayMode.Dialog"
-										ServerMessageDialogTrigger="@DocumentUploadServerMessageDialogTrigger.All"
-										OnCompleted="@(async () => await HandleUploadCompletedAsync())" />
 						<MudButton Variant="Variant.Outlined"
 								   Color="Color.Primary"
 								   Disabled="@(selectedDocuments.Count == 0 || isScanStarting)"
@@ -217,10 +222,14 @@
 
 @code{
     private const string UnassignedScope = "unassigned";
+    private DocumentUpload<DocumentMetadata>? documentUpload;
     private string folderScope = "";
     private bool includeFolderDescendants;
     private string assignmentSearch = "";
     private readonly HashSet<Guid> expandedAssignmentFolders = [];
+
+    private Task OpenDocumentUploadAsync() =>
+        (documentUpload ?? throw new InvalidOperationException("Document upload is not rendered.")).OpenSidePanelAsync();
 
     private void OnAssignmentMenuOpenChanged(bool open)
     {

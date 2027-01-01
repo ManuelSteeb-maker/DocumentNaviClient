@@ -34,12 +34,12 @@ using DocumentsPage = global::DocumentNavi.Components.Pages.Crm.DocumentAi.Docum
 
 namespace RazorApp.Components.Tests.DocumentNavi.Components.Pages.Crm;
 
-/// <summary>Tests document page rendering with the framework upload control in the CRUD toolbar.</summary>
+/// <summary>Tests document page rendering and workflows with framework components.</summary>
 public sealed class DocumentsRazorTests
 {
-    /// <summary>Verifies admins get the toolbar upload control and the persisted document grid configuration.</summary>
+    /// <summary>Verifies admins get document grid actions and the persisted grid configuration.</summary>
     [Fact]
-    public async Task Render_AdminPage_ShowsToolbarUploadAndCrudConfiguration()
+    public async Task Render_AdminPage_ShowsUploadAndCrudConfiguration()
     {
         await using var context = await CreateContext(role: "admin");
 
@@ -61,6 +61,38 @@ public sealed class DocumentsRazorTests
         Assert.Contains(nameof(DocumentMetadata.ClassificationConfidence), templates.Keys);
         Assert.DoesNotContain("ApprovalStatus", templates.Keys);
         Assert.Null(typeof(DocumentMetadata).GetProperty("ApprovalStatus"));
+    }
+
+    /// <summary>The grid's create action opens the existing upload panel without a separate toolbar trigger.</summary>
+    [Fact]
+    public async Task GridCreate_OpensDocumentUploadAndKeepsFolderActions()
+    {
+        await using var context = await CreateContext(role: "admin");
+        context.ComponentFactories.AddStub<JobUpdatePanel>();
+        var page = context.Render<DocumentsPage>();
+        var grid = page.FindComponent<DocumentGrid>().Instance;
+        var uploader = page.FindComponent<DocumentUpload<DocumentMetadata>>().Instance;
+
+        Assert.True(grid.EnableActionHeaderClick);
+        Assert.True(grid.ShowActionHeaderButtonWithTemplate);
+        Assert.True(grid.OnActionHeaderClick.HasDelegate);
+        Assert.NotNull(grid.ActionHeaderTemplate);
+        Assert.False(uploader.ShowSidePanelTrigger);
+        Assert.Equal(DocumentUploadRenderMode.SidePanel, uploader.Mode);
+        Assert.True(uploader.AllowMultiple);
+        Assert.True(uploader.ShowScanOnUploadToggle);
+        Assert.Equal("api/Documents/upload/bulk", uploader.UploadRequest.Endpoint);
+        Assert.True(uploader.OnBulkUploaded.HasDelegate);
+        Assert.True(uploader.OnCompleted.HasDelegate);
+        Assert.Empty(page.FindAll(".document-upload-sidepanel-trigger"));
+        Assert.DoesNotContain("is-open", page.Find("aside.document-upload-sidepanel").ClassName);
+        Assert.Single(page.FindAll(".action-column-header-button"));
+        Assert.Single(page.FindComponents<MudMenu>().Where(menu => menu.Instance.Icon == Icons.Material.Filled.FilterAlt));
+        Assert.Single(page.FindComponents<MudMenu>().Where(menu => menu.Instance.Icon == Icons.Material.Filled.DriveFileMove));
+
+        await page.Find(".action-column-header-button").ClickAsync(new());
+        page.WaitForAssertion(() => Assert.Contains("is-open", page.Find("aside.document-upload-sidepanel").ClassName));
+        Assert.True(page.Find("input[type=file]").HasAttribute("multiple"));
     }
 
     /// <summary>Verifies review toolbar navigation includes encoded return-url context from the current documents route.</summary>
