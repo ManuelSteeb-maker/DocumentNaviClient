@@ -50,6 +50,8 @@ This repository is a UI and HTTP/gRPC consumer. It does not own database migrati
 
 Document field definitions can be managed at `/crm/documents/admin/field-definitions`. Choose a category or model when creating a definition; its field key and scope type cannot be changed afterwards. The API controls tenant ownership and visibility, including administrator-only global definitions. The management page requires the service's `definitionsFilter` endpoint and tenant-aware field-definition CRUD contract.
 
+The documents workspace supports folder filtering and assignment from the grid and the collapsible folder tree. Folder filters require a `DocumentNaviService` version that handles `documentFolderScope` and `documentFolderIncludeDescendants` before grid filtering, sorting, and paging; deploy that backend support before enabling this client. The grid action menus also require the corresponding `GenericGrid` action-template extensions from `ClientFramework`. New `Documents.Folders.*` localization keys must be populated through the missing-localization workflow.
+
 ## Documentation
 
 - [Architecture](Docs/ARCHITECTURE.md)

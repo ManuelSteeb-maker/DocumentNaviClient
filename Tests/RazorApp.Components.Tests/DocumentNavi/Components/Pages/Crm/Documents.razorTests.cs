@@ -577,6 +577,36 @@ public sealed class DocumentsRazorTests
         Assert.Null(typeof(DocumentMetadata).GetProperty("FolderPath"));
     }
 
+    /// <summary>The tree selects server-side folder scope without changing the document endpoint.</summary>
+    [Fact]
+    public async Task FolderFilter_OffersExactDescendantUnassignedAndAllScopes()
+    {
+        var root = Guid.NewGuid();
+        var handler = new FolderHandler { Folders = [new { id = root, name = "Root", parentId = (Guid?)null, path = "/Root" }] };
+        var data = new Mock<IGridDataProvider>();
+        data.Setup(p => p.FetchAsync<DocumentMetadata>(It.IsAny<string>(), It.IsAny<GridQuery>()))
+            .ReturnsAsync(new GridResponse<DocumentMetadata>());
+        await using var context = await FolderContext(handler, services => services.AddSingleton(data.Object));
+        var page = context.Render<DocumentsPage>();
+        page.WaitForAssertion(() => Assert.Contains("Root", page.Markup));
+        page.FindAll("button").Single(button => button.TextContent.Trim() == "Root").Click();
+        var grid = page.FindComponent<DocumentGrid>().Instance;
+        Assert.Equal(root.ToString(), grid.FixedColumnFilters["documentFolderScope"]);
+        Assert.Equal("false", grid.FixedColumnFilters["documentFolderIncludeDescendants"]);
+        var descendant = page.FindAll("label").Single(label => label.TextContent.Contains(Translate(context, "Documents.Folders.IncludeDescendants"))).QuerySelector("input")!;
+        await descendant.ChangeAsync(new ChangeEventArgs { Value = true });
+        page.WaitForAssertion(() => Assert.Equal("true", grid.FixedColumnFilters["documentFolderIncludeDescendants"]));
+        page.WaitForAssertion(() => data.Verify(provider => provider.FetchAsync<DocumentMetadata>("api/Documents",
+            It.Is<GridQuery>(query => query.Page == 1 && query.ColumnFilter.ContainsKey("documentFolderScope") &&
+                query.ColumnFilter.ContainsKey("documentFolderIncludeDescendants") &&
+                query.ColumnFilter["documentFolderScope"] == root.ToString() && query.ColumnFilter["documentFolderIncludeDescendants"] == "true")), Times.AtLeastOnce));
+        await page.FindAll("button").Single(button => button.TextContent.Trim() == Translate(context, "Documents.Folders.Unassigned")).ClickAsync(new());
+        page.WaitForAssertion(() => Assert.Equal("unassigned", grid.FixedColumnFilters["documentFolderScope"]));
+        await page.FindAll("button").Single(button => button.TextContent.Trim() == Translate(context, "Documents.Folders.All")).ClickAsync(new());
+        page.WaitForAssertion(() => Assert.Empty(grid.FixedColumnFilters));
+        Assert.Equal("api/Documents", grid.ApiEndpoint);
+    }
+
     /// <summary>Folder creation trims the name and sends only the expected parent and name.</summary>
     [Fact]
     public async Task FolderCreate_ValidatesAndPostsContract()
@@ -694,12 +724,60 @@ public sealed class DocumentsRazorTests
         Assert.Equal(target, document.FolderId);
     }
 
+    /// <summary>Bulk assignment writes each selected document and supports removing assignments.</summary>
+    [Fact]
+    public async Task FolderBulkAssignment_UpdatesSelectedDocuments()
+    {
+        var target = Guid.NewGuid();
+        var handler = new FolderHandler { Folders = [new { id = target, name = "Root", parentId = (Guid?)null, path = "/Root" }] };
+        await using var context = await FolderContext(handler);
+        var page = context.Render<DocumentsPage>();
+        page.WaitForAssertion(() => Assert.Contains("Root", page.Markup));
+        var documents = new[] { new DocumentMetadata { Id = Guid.NewGuid() }, new DocumentMetadata { Id = Guid.NewGuid() } };
+        typeof(DocumentsPage).GetField("selectedDocuments", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(page.Instance, documents);
+        await InvokePageAsync(page, "AssignSelectedFoldersAsync", target.ToString());
+        Assert.All(documents, document => Assert.Equal(target, document.FolderId));
+        Assert.Equal(2, handler.Requests.Count(request => request.Method == HttpMethod.Put));
+        Assert.All(handler.Requests.Where(request => request.Method == HttpMethod.Put), request =>
+            Assert.Equal(target, request.Body!.Value.GetProperty("folderId").GetGuid()));
+    }
+
+    /// <summary>A partial bulk failure preserves failed assignments while successful writes remain applied.</summary>
+    [Fact]
+    public async Task FolderBulkAssignment_PartialFailurePreservesFailedDocument()
+    {
+        var target = Guid.NewGuid();
+        var failed = new DocumentMetadata { Id = Guid.NewGuid() };
+        var succeeded = new DocumentMetadata { Id = Guid.NewGuid() };
+        var handler = new FolderHandler
+        {
+            Folders = [new { id = target, name = "Root", parentId = (Guid?)null, path = "/Root" }],
+            RejectedPath = $"/api/Documents/{failed.Id}/folder"
+        };
+        await using var context = await FolderContext(handler);
+        var page = context.Render<DocumentsPage>();
+        page.WaitForAssertion(() => Assert.Contains("Root", page.Markup));
+        typeof(DocumentsPage).GetField("selectedDocuments", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(page.Instance, new[] { failed, succeeded });
+        await InvokePageAsync(page, "AssignSelectedFoldersAsync", target.ToString());
+        Assert.Null(failed.FolderId);
+        Assert.Equal(target, succeeded.FolderId);
+        Assert.Equal("Documents.Folders.SaveError", typeof(DocumentsPage).GetField("folderError", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(page.Instance));
+        handler.RejectedPath = null;
+        await InvokePageAsync(page, "AssignFolderAsync", failed, target.ToString());
+        Assert.Equal(target, failed.FolderId);
+    }
+
     private static Task InvokePageAsync(IRenderedComponent<DocumentsPage> page, string method, params object?[] arguments) =>
         page.InvokeAsync(() => (Task)typeof(DocumentsPage).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(page.Instance, arguments)!);
 
-    private static Task<BunitContext> FolderContext(FolderHandler handler) =>
-        CreateContext("admin", services => services.AddScoped(sp => new UserAuthenticatedHttpClient(
-            new HttpClient(handler) { BaseAddress = new Uri("https://localhost/") }, sp.GetRequiredService<CurrentUserService>())));
+    private static Task<BunitContext> FolderContext(FolderHandler handler, Action<IServiceCollection>? configure = null) =>
+        CreateContext("admin", services =>
+        {
+            services.AddSingleton(Mock.Of<ICqrsDataProvider>());
+            services.AddScoped(sp => new UserAuthenticatedHttpClient(
+                new HttpClient(handler) { BaseAddress = new Uri("https://localhost/") }, sp.GetRequiredService<CurrentUserService>()));
+            configure?.Invoke(services);
+        });
 
     private sealed class FolderHandler : HttpMessageHandler
     {
@@ -707,6 +785,7 @@ public sealed class DocumentsRazorTests
         public HttpStatusCode ReadStatus { get; set; } = HttpStatusCode.OK;
         public HttpStatusCode WriteStatus { get; set; } = HttpStatusCode.NoContent;
         public string ErrorBody { get; set; } = "";
+        public string? RejectedPath { get; set; }
         public List<(HttpMethod Method, string Path, JsonElement? Body)> Requests { get; } = [];
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -715,7 +794,7 @@ public sealed class DocumentsRazorTests
             Requests.Add((request.Method, request.RequestUri!.AbsolutePath, body));
             return request.Method == HttpMethod.Get
                 ? new HttpResponseMessage(ReadStatus) { Content = JsonContent.Create(Folders) }
-                : new HttpResponseMessage(WriteStatus) { Content = new StringContent(ErrorBody) };
+                : new HttpResponseMessage(request.RequestUri.AbsolutePath == RejectedPath ? HttpStatusCode.Forbidden : WriteStatus) { Content = new StringContent(ErrorBody) };
         }
     }
 

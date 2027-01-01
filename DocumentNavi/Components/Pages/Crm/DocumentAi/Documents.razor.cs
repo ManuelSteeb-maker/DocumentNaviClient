@@ -698,6 +698,8 @@ public partial class Documents
                 folderEditing = false;
                 if (parent is { } parentId) expandedFolders.Add(parentId);
                 await LoadFoldersCoreAsync();
+                if (folderScope.Length > 0 && documentGrid is not null)
+                    await documentGrid.ResetPagingAndReloadAsync();
             }
         }
         finally { folderBusy = false; }
@@ -722,6 +724,8 @@ public partial class Documents
             {
                 if (editingFolderId == folder.Id) folderEditing = false;
                 await LoadFoldersCoreAsync();
+                if (folderScope == folder.Id.ToString())
+                    await SelectFolderScopeAsync(string.Empty);
             }
         }
         finally { folderBusy = false; }
@@ -749,7 +753,7 @@ public partial class Documents
             if (await SendFolderWriteAsync(HttpMethod.Put, $"api/Documents/{document.Id}/folder", new { folderId }))
             {
                 document.FolderId = folderId;
-                if (documentGrid is not null) await documentGrid.RefreshAsync();
+                if (documentGrid is not null) await documentGrid.ResetPagingAndReloadAsync();
             }
         }
         finally { folderBusy = false; assignmentVersion++; }
