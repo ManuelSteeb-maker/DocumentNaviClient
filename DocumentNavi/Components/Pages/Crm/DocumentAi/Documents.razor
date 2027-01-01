@@ -63,70 +63,7 @@
 	{
 		<MudTabs Outlined="true" Rounded="true" Class="mt-2" ActivePanelIndex="@activeWorkspaceTabIndex" ActivePanelIndexChanged="OnWorkspaceTabChangedAsync">
 			<MudTabPanel Text="@LanguageService.T("Documents.Tab.Documents")">
-				<div style="display:flex;align-items:flex-start;gap:12px;min-width:0;">
-				<aside aria-label="@LanguageService.T("Documents.Folders.Title")" style="flex:0 0 auto;max-width:320px;overflow:auto;">
-					<MudIconButton Icon="@(folderPanelOpen ? Icons.Material.Filled.KeyboardDoubleArrowLeft : Icons.Material.Filled.FolderOpen)"
-								   aria-label="@LanguageService.T(folderPanelOpen ? "Documents.Folders.ClosePanel" : "Documents.Folders.OpenPanel")"
-								   OnClick="@(() => folderPanelOpen = !folderPanelOpen)" />
-					@if (folderPanelOpen)
-					{
-					<section>
-					<h2>@LanguageService.T("Documents.Folders.Title")</h2>
-					<MudIconButton Icon="@Icons.Material.Filled.Refresh" disabled="@folderBusy" aria-label="@LanguageService.T("Documents.Folders.Refresh")" OnClick="ReloadFoldersAsync" />
-                    @if (folderBusy)
-                    {
-                        <p role="status">@LanguageService.T("Documents.Folders.Loading")</p>
-                    }
-                    @if (folderError is not null)
-                    {
-                        <p role="alert">@LanguageService.T(folderError)</p>
-                    }
-                    @if (foldersAvailable)
-                    {
-                        <button type="button" aria-pressed="@(folderScope == string.Empty)" @onclick="() => SelectFolderScopeAsync(string.Empty)">@LanguageService.T("Documents.Folders.All")</button>
-                        <button type="button" aria-pressed="@(folderScope == UnassignedScope)" @onclick="() => SelectFolderScopeAsync(UnassignedScope)">@LanguageService.T("Documents.Folders.Unassigned")</button>
-                        <label><input type="checkbox" checked="@includeFolderDescendants" @onchange="OnIncludeFolderDescendantsChangedAsync" /> @LanguageService.T("Documents.Folders.IncludeDescendants")</label>
-                        <ul aria-label="@LanguageService.T("Documents.Folders.Tree")" style="list-style:none;padding-left:4px;">
-                            @FolderTree(null, new HashSet<Guid>())
-                        </ul>
-                        @if (UnreachableFolders.Count > 0)
-                        {
-                            <p role="alert">@LanguageService.T("Documents.Folders.Inaccessible")</p>
-                            <ul>
-                                @foreach (var folder in UnreachableFolders)
-                                {
-                                    <li>
-                                        @folder.Name (@folder.Id)
-                                        <button type="button" disabled="@folderBusy" aria-label="@(LanguageService.T("Documents.Folders.Edit") + " " + folder.Name)" @onclick="() => StartEditFolder(folder)">@LanguageService.T("Documents.Folders.Edit")</button>
-                                        <button type="button" disabled="@folderBusy" aria-label="@(LanguageService.T("Documents.Folders.Delete") + " " + folder.Name)" @onclick="() => DeleteFolderAsync(folder)">@LanguageService.T("Documents.Folders.Delete")</button>
-                                    </li>
-                                }
-                            </ul>
-                        }
-                        <MudIconButton Icon="@Icons.Material.Filled.CreateNewFolder" disabled="@folderBusy" aria-label="@LanguageService.T("Documents.Folders.CreateRoot")" OnClick="StartCreateRoot" />
-                        @if (folderEditing)
-                        {
-                            <div>
-                                <label for="folder-name">@LanguageService.T("Documents.Folders.Name")</label>
-                                <input id="folder-name" maxlength="200" @bind="folderName" disabled="@folderBusy" />
-                                <label for="folder-parent">@LanguageService.T("Documents.Folders.Parent")</label>
-                                <select id="folder-parent" @bind="folderParent" disabled="@folderBusy">
-                                    <option value="">@LanguageService.T("Documents.Folders.Root")</option>
-                                    @foreach (var folder in ValidParents)
-                                    {
-                                        <option value="@folder.Id">@folder.Path</option>
-                                    }
-                                </select>
-                                <button type="button" disabled="@folderBusy" @onclick="SaveFolderAsync">@LanguageService.T("Documents.Folders.Save")</button>
-                                <button type="button" disabled="@folderBusy" @onclick="CancelFolderEdit">@LanguageService.T("Common.Cancel")</button>
-                            </div>
-                        }
-					}
-					</section>
-					}
-				</aside>
-				<div style="flex:1 1 0;min-width:0;">
-				@if (!folderPanelOpen && folderError is not null)
+				@if (folderError is not null)
 				{
 					<p role="alert">@LanguageService.T(folderError)</p>
 				}
@@ -156,29 +93,52 @@
 							 CellTemplates="@DocumentCellTemplates"
 							 RowDetailTemplate="@renderFragment">
 					<ActionHeaderTemplate>
-						<MudMenu Icon="@Icons.Material.Filled.FilterAlt" aria-label="@LanguageService.T("Documents.Folders.Filter")" Size="Size.Small">
-							<MudMenuItem OnClick="@(() => SelectFolderScopeAsync(""))">@LanguageService.T("Documents.Folders.All")</MudMenuItem>
-							<MudMenuItem OnClick="@(() => SelectFolderScopeAsync("unassigned"))">@LanguageService.T("Documents.Folders.Unassigned")</MudMenuItem>
-							@foreach (var folder in folders.OrderBy(f => f.Path))
-							{
-								<MudMenuItem OnClick="@(() => SelectFolderScopeAsync(folder.Id.ToString()))">@folder.Path</MudMenuItem>
-							}
+						<MudMenu Icon="@Icons.Material.Filled.FilterAlt" aria-label="@LanguageService.T("Documents.Folders.Filter")" Size="Size.Small" OpenChanged="OnFolderMenuOpenChanged">
+							<div style="min-width:300px;max-width:min(90vw,600px);padding:8px;">
+								<MudIconButton Icon="@Icons.Material.Filled.Refresh" Disabled="@(folderBusy || folderEditing)" aria-label="@LanguageService.T("Documents.Folders.Refresh")" OnClick="ReloadFoldersAsync" />
+								<MudIconButton Icon="@Icons.Material.Filled.CreateNewFolder" Disabled="@(!foldersAvailable || folderBusy || folderEditing)" aria-label="@LanguageService.T("Documents.Folders.CreateRoot")" OnClick="StartCreateRoot" />
+								@if (folderBusy)
+								{
+									<p role="status">@LanguageService.T("Documents.Folders.Loading")</p>
+								}
+								@if (folderError is not null)
+								{
+									<p role="alert">@LanguageService.T(folderError)</p>
+								}
+								<label><input type="checkbox" checked="@includeFolderDescendants" @onchange="OnIncludeFolderDescendantsChangedAsync" /> @LanguageService.T("Documents.Folders.IncludeDescendants")</label>
+								<div style="max-height:360px;overflow:auto;">
+									<MudMenuItem Disabled="@folderEditing" OnClick="@(() => SelectFolderScopeAsync(string.Empty))">@LanguageService.T("Documents.Folders.All")</MudMenuItem>
+									<MudMenuItem Disabled="@folderEditing" OnClick="@(() => SelectFolderScopeAsync(UnassignedScope))">@LanguageService.T("Documents.Folders.Unassigned")</MudMenuItem>
+									@if (foldersAvailable)
+									{
+										<ul aria-label="@LanguageService.T("Documents.Folders.Tree")" style="list-style:none;padding-left:4px;">
+											@if (folderEditing && editingFolderId is null && folderParent.Length == 0)
+											{
+												<li>@FolderEditor()</li>
+											}
+											@FolderTree(null, new HashSet<Guid>())
+										</ul>
+										@if (UnreachableFolders.Count > 0)
+										{
+											<p role="alert">@LanguageService.T("Documents.Folders.Inaccessible")</p>
+											<ul style="list-style:none;padding-left:4px;">
+												@foreach (var folder in UnreachableFolders)
+												{
+													<li @key="folder.Id">@FolderRow(folder, true)</li>
+												}
+											</ul>
+										}
+									}
+								</div>
+							</div>
 						</MudMenu>
-						<MudMenu Icon="@Icons.Material.Filled.DriveFileMove" aria-label="@LanguageService.T("Documents.Folders.AssignSelected")" Size="Size.Small" Disabled="@(!foldersAvailable || folderBusy || selectedDocuments.Count == 0)">
-							<MudMenuItem OnClick="@(() => AssignSelectedFoldersAsync(""))">@LanguageService.T("Documents.Folders.Unassigned")</MudMenuItem>
-							@foreach (var folder in folders.OrderBy(f => f.Path))
-							{
-								<MudMenuItem OnClick="@(() => AssignSelectedFoldersAsync(folder.Id.ToString()))">@folder.Path</MudMenuItem>
-							}
+						<MudMenu Icon="@Icons.Material.Filled.DriveFileMove" aria-label="@LanguageService.T("Documents.Folders.AssignSelected")" Size="Size.Small" Disabled="@(!foldersAvailable || folderBusy || selectedDocuments.Count == 0)" OpenChanged="OnAssignmentMenuOpenChanged">
+							@AssignmentPicker(AssignSelectedFoldersAsync)
 						</MudMenu>
 					</ActionHeaderTemplate>
 					<RowActionsTemplate Context="document">
-						<MudMenu Icon="@Icons.Material.Filled.Folder" aria-label="@LanguageService.T("Documents.Folders.Assign")" title="@FolderPath(document)" Size="Size.Small" Disabled="@(!foldersAvailable || folderBusy)">
-							<MudMenuItem OnClick="@(() => AssignFolderAsync(document, ""))">@LanguageService.T("Documents.Folders.Unassigned")</MudMenuItem>
-							@foreach (var folder in folders.OrderBy(f => f.Path))
-							{
-								<MudMenuItem OnClick="@(() => AssignFolderAsync(document, folder.Id.ToString()))">@folder.Path</MudMenuItem>
-							}
+						<MudMenu Icon="@Icons.Material.Filled.Folder" aria-label="@LanguageService.T("Documents.Folders.Assign")" title="@FolderPath(document)" Size="Size.Small" Disabled="@(!foldersAvailable || folderBusy)" OpenChanged="OnAssignmentMenuOpenChanged">
+							@AssignmentPicker(value => AssignFolderAsync(document, value))
 						</MudMenu>
 					</RowActionsTemplate>
 					<ToolbarContent>
@@ -220,8 +180,6 @@
 
 					</ToolbarContent>
 				</GenericGrid>
-				</div>
-				</div>
 			</MudTabPanel>
 			<MudTabPanel Text="@LanguageService.T("Documents.Tab.Extractions")">
 				<DocumentExtractionExplorer Items="extractionCategoryNodes"
@@ -259,9 +217,79 @@
 
 @code{
     private const string UnassignedScope = "unassigned";
-    private bool folderPanelOpen = true;
     private string folderScope = "";
     private bool includeFolderDescendants;
+    private string assignmentSearch = "";
+    private readonly HashSet<Guid> expandedAssignmentFolders = [];
+
+    private void OnAssignmentMenuOpenChanged(bool open)
+    {
+        if (!open) return;
+        assignmentSearch = "";
+        expandedAssignmentFolders.Clear();
+    }
+
+    private void ToggleAssignmentFolder(Guid id)
+    {
+        if (!expandedAssignmentFolders.Add(id))
+            expandedAssignmentFolders.Remove(id);
+    }
+
+    private RenderFragment AssignmentPicker(Func<string, Task> assign) => @<div style="min-width:260px;max-width:400px;">
+        <div style="padding:8px;">
+            <input type="search" aria-label="@LanguageService.T("Documents.Folders.Search")"
+                   placeholder="@LanguageService.T("Documents.Folders.Search")" @bind="assignmentSearch" @bind:event="oninput" />
+        </div>
+        <div style="max-height:360px;overflow:auto;">
+            <MudMenuItem OnClick="@(() => assign(""))">@LanguageService.T("Documents.Folders.Unassigned")</MudMenuItem>
+            @if (string.IsNullOrWhiteSpace(assignmentSearch))
+            {
+                @AssignmentFolderTree(null, new HashSet<Guid>(), assign)
+                @foreach (var folder in UnreachableFolders.OrderBy(f => f.Path, StringComparer.CurrentCultureIgnoreCase))
+                {
+                    <MudMenuItem OnClick="@(() => assign(folder.Id.ToString()))">@folder.Path</MudMenuItem>
+                }
+            }
+            else
+            {
+                var matches = folders.Where(f => f.Name.Contains(assignmentSearch.Trim(), StringComparison.CurrentCultureIgnoreCase)
+                    || f.Path.Contains(assignmentSearch.Trim(), StringComparison.CurrentCultureIgnoreCase))
+                    .OrderBy(f => f.Path, StringComparer.CurrentCultureIgnoreCase).ToList();
+                @if (matches.Count == 0)
+                {
+                    <p role="status" style="padding:8px;">@LanguageService.T("Documents.Folders.NoSearchResults")</p>
+                }
+                @foreach (var folder in matches)
+                {
+                    <MudMenuItem OnClick="@(() => assign(folder.Id.ToString()))">@folder.Path</MudMenuItem>
+                }
+            }
+        </div>
+    </div>;
+
+    private RenderFragment AssignmentFolderTree(Guid? parentId, HashSet<Guid> ancestors, Func<string, Task> assign) => @<div style="padding-left:16px;">
+        @foreach (var folder in folders.Where(f => f.ParentId == parentId).OrderBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase))
+        {
+            if (ancestors.Contains(folder.Id)) continue;
+            var nextAncestors = new HashSet<Guid>(ancestors) { folder.Id };
+            var hasChildren = folders.Any(f => f.ParentId == folder.Id);
+            <div @key="folder.Id">
+                <div style="display:flex;align-items:center;">
+                    @if (hasChildren)
+                    {
+                        <button type="button" aria-expanded="@expandedAssignmentFolders.Contains(folder.Id).ToString().ToLowerInvariant()"
+                                aria-label="@(LanguageService.T(expandedAssignmentFolders.Contains(folder.Id) ? "Documents.Folders.Collapse" : "Documents.Folders.Expand") + " " + folder.Name)"
+                                @onclick="() => ToggleAssignmentFolder(folder.Id)">@(expandedAssignmentFolders.Contains(folder.Id) ? "−" : "+")</button>
+                    }
+                    <MudMenuItem OnClick="@(() => assign(folder.Id.ToString()))">@folder.Name</MudMenuItem>
+                </div>
+                @if (hasChildren && expandedAssignmentFolders.Contains(folder.Id))
+                {
+                    @AssignmentFolderTree(folder.Id, nextAncestors, assign)
+                }
+            </div>
+        }
+    </div>;
 
     private IReadOnlyDictionary<string, string> FolderFilters => folderScope.Length == 0
         ? new Dictionary<string, string>()
@@ -341,25 +369,64 @@
             if (ancestors.Contains(folder.Id)) continue;
             var nextAncestors = new HashSet<Guid>(ancestors) { folder.Id };
             var hasChildren = folders.Any(f => f.ParentId == folder.Id);
+            var creatingChild = folderEditing && editingFolderId is null && folderParent == folder.Id.ToString();
             <li @key="folder.Id">
-                @if (hasChildren)
+                <div style="display:flex;align-items:center;">
+                    @if (hasChildren || creatingChild)
+                    {
+                        <button type="button" disabled="@(folderBusy || folderEditing)" aria-expanded="@expandedFolders.Contains(folder.Id).ToString().ToLowerInvariant()"
+                                aria-label="@(LanguageService.T(expandedFolders.Contains(folder.Id) ? "Documents.Folders.Collapse" : "Documents.Folders.Expand") + " " + folder.Name)"
+                                @onclick="() => ToggleFolder(folder.Id)">@(expandedFolders.Contains(folder.Id) ? "−" : "+")</button>
+                    }
+                    @FolderRow(folder, false)
+                </div>
+                @if ((hasChildren || creatingChild) && expandedFolders.Contains(folder.Id))
                 {
-                    <button type="button" aria-expanded="@expandedFolders.Contains(folder.Id).ToString().ToLowerInvariant()"
-                            aria-label="@(LanguageService.T(expandedFolders.Contains(folder.Id) ? "Documents.Folders.Collapse" : "Documents.Folders.Expand") + " " + folder.Name)"
-                            @onclick="() => ToggleFolder(folder.Id)">@(expandedFolders.Contains(folder.Id) ? "−" : "+")</button>
-                }
-                <MudIcon Icon="@Icons.Material.Filled.Folder" Size="Size.Small" />
-                <button type="button" aria-pressed="@(folderScope == folder.Id.ToString())" style="@(folderScope == folder.Id.ToString() ? "font-weight:bold;background:var(--mud-palette-action-default-hover);" : "")" @onclick="() => SelectFolderScopeAsync(folder.Id.ToString())">@folder.Name</button>
-                <MudIconButton Icon="@Icons.Material.Filled.CreateNewFolder" Size="Size.Small" disabled="@folderBusy" aria-label="@(LanguageService.T("Documents.Folders.CreateChild") + " " + folder.Name)" OnClick="() => StartCreateChild(folder)" />
-                <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" disabled="@folderBusy" aria-label="@(LanguageService.T("Documents.Folders.Edit") + " " + folder.Name)" OnClick="() => StartEditFolder(folder)" />
-                <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" disabled="@folderBusy" aria-label="@(LanguageService.T("Documents.Folders.Delete") + " " + folder.Name)" OnClick="() => DeleteFolderAsync(folder)" />
-                @if (hasChildren && expandedFolders.Contains(folder.Id))
-                {
-                    <ul style="list-style:none;padding-left:16px;">@FolderTree(folder.Id, nextAncestors)</ul>
+                    <ul style="list-style:none;padding-left:16px;">
+                        @if (creatingChild)
+                        {
+                            <li>@FolderEditor()</li>
+                        }
+                        @FolderTree(folder.Id, nextAncestors)
+                    </ul>
                 }
             </li>
         }
     </text>;
+
+    private RenderFragment FolderRow(FolderDto folder, bool unreachable) => @<text>
+        @if (folderEditing && editingFolderId == folder.Id)
+        {
+            @FolderEditor()
+        }
+        else
+        {
+            <MudIcon Icon="@Icons.Material.Filled.Folder" Size="Size.Small" />
+            <button type="button" disabled="@(folderBusy || folderEditing)" aria-pressed="@(folderScope == folder.Id.ToString())" style="@(folderScope == folder.Id.ToString() ? "font-weight:bold;background:var(--mud-palette-action-default-hover);" : "")" @onclick="() => SelectFolderScopeAsync(folder.Id.ToString())">@folder.Name @(unreachable ? $"({folder.Id})" : "")</button>
+            @if (!unreachable)
+            {
+                <MudIconButton Icon="@Icons.Material.Filled.CreateNewFolder" Size="Size.Small" Disabled="@(folderBusy || folderEditing)" aria-label="@(LanguageService.T("Documents.Folders.CreateChild") + " " + folder.Name)" OnClick="() => StartCreateChild(folder)" />
+            }
+            <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Disabled="@(folderBusy || folderEditing)" aria-label="@(LanguageService.T("Documents.Folders.Edit") + " " + folder.Name)" OnClick="() => StartEditFolder(folder)" />
+            <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Disabled="@(folderBusy || folderEditing)" aria-label="@(LanguageService.T("Documents.Folders.Delete") + " " + folder.Name)" OnClick="() => DeleteFolderAsync(folder)" />
+        }
+    </text>;
+
+    private RenderFragment FolderEditor() => @<div style="display:flex;align-items:center;flex-wrap:wrap;">
+        <input id="folder-name" aria-label="@LanguageService.T("Documents.Folders.Name")" maxlength="200" @bind="folderName" @bind:event="oninput" @onkeydown="OnFolderNameKeyDownAsync" @onkeydown:stopPropagation="true" disabled="@folderBusy" autofocus />
+        @if (editingFolderId.HasValue)
+        {
+            <select id="folder-parent" aria-label="@LanguageService.T("Documents.Folders.Parent")" @bind="folderParent" disabled="@folderBusy">
+                <option value="">@LanguageService.T("Documents.Folders.Root")</option>
+                @foreach (var folder in ValidParents)
+                {
+                    <option value="@folder.Id">@folder.Path</option>
+                }
+            </select>
+        }
+        <MudIconButton Icon="@Icons.Material.Filled.Check" Size="Size.Small" Disabled="@folderBusy" aria-label="@LanguageService.T("Documents.Folders.Save")" OnClick="SaveFolderAsync" />
+        <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" Disabled="@folderBusy" aria-label="@LanguageService.T("Common.Cancel")" OnClick="CancelFolderEdit" />
+    </div>;
 
     private RenderFragment<DocumentMetadata> renderFragment => d =>
         @<DocumentRowDetail @key="d.Id" Document="@d" RefreshVersion="@detailVersion"

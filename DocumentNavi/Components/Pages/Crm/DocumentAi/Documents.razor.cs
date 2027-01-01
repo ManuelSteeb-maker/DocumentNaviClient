@@ -621,6 +621,21 @@ public partial class Documents
 
     private void CancelFolderEdit() => folderEditing = false;
 
+    private void OnFolderMenuOpenChanged(bool open)
+    {
+        if (!open && !folderBusy)
+            CancelFolderEdit();
+    }
+
+    private async Task OnFolderNameKeyDownAsync(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs args)
+    {
+        if (folderBusy || !folderEditing) return;
+        if (args.Key == "Enter")
+            await SaveFolderAsync();
+        else if (args.Key == "Escape")
+            CancelFolderEdit();
+    }
+
     private string FolderPath(DocumentMetadata document) => document.FolderId is not { } id
         ? LanguageService.T("Documents.Folders.Unassigned")
         : !foldersAvailable
