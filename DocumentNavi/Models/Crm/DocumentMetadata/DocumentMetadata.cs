@@ -10,6 +10,10 @@ public sealed class DocumentMetadata : IHasId<Guid>
     [GridColumn(Visible = false)]
     public Guid Id { get; set; }
 
+    /// <summary>Folder assigned by the backend, or null when the document is unassigned.</summary>
+    [GridColumn(Visible = false)]
+    public Guid? FolderId { get; set; }
+
     /// <summary>User-editable document title.</summary>
     [GridColumn(DisplayName = "Documents.Title")]
     public string Title { get; set; } = "";
